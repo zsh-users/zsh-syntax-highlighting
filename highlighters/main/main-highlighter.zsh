@@ -1160,6 +1160,9 @@ _zsh_highlight_main_highlighter_highlight_list()
         else
           style=unknown-token
         fi
+      elif [[ $this_word == *':else_brace:'* && $arg == (';'|$'\n') ]]; then
+        # «if [[ … ]] { … } else; { … }»
+        style=commandseparator
       elif [[ $this_word == *':always_brace:'* ]]; then
         if [[ $arg == (';'|$'\n') ]]; then
           style=commandseparator
@@ -1211,7 +1214,8 @@ _zsh_highlight_main_highlighter_highlight_list()
       fi
 
       # Second, determine the style of next_word.
-      if [[ $this_word == *(':for_paren:'|':always_brace:')* ]]; then
+      if [[ $this_word == *(':for_paren:'|':always_brace:')* ]] ||
+         [[ $this_word == *':else_brace:'* && $arg == (';'|$'\n') ]]; then
         next_word=$this_word
       elif [[ $this_word == *(':for_named:'|':for_in:'|':for_body:')* ]] &&
            [[ $arg == (';'|$'\n') ]]; then
