@@ -383,6 +383,13 @@ _zsh_highlight_main__close_brace() {
       style=reserved-word
       next_word=':regular:'
       ;;
+    (N)
+      # The body of a named function.  Unlike that of a brace group, it can't
+      # be followed by 'always'.
+      braces_stack=${braces_stack:1}
+      style=reserved-word
+      _zsh_highlight_main__compound_end
+      ;;
     (K)
       # «case WORD { … }»
       braces_stack=${braces_stack:1}
@@ -638,6 +645,7 @@ _zsh_highlight_main_highlighter_highlight_list()
   # "E" for the body of 'else' in that syntax
   # "A" for the body of an anonymous function, «() { … }»
   # "F" for the body of an anonymous function, «function { … }»
+  # "N" for the body of a named function, «f () { … }» or «function f { … }»
   # "L" for the body of a loop in the «while [[ … ]] { … }» or «repeat 3 { … }» syntax
   # "C" for 'case'/'esac'
   # "K" for the braces of «case WORD { … }»
@@ -689,6 +697,8 @@ _zsh_highlight_main_highlighter_highlight_list()
   # - :func_args:  An argument of «function { … }».  Unlike for «() { … }»,
   #                a redirection ends the arguments.
   # - :func_def:   The '()' after the name in «NAME () …».
+  # - :func_body:  The word after the '()' of a named function.  If it is '{',
+  #                it starts the body.
   # - :for_var:    A word after 'for', 'foreach' or 'select': a variable name
   #                or, for 'for', the '((' of «for (( … ; … ; … ))».
   #                :for_named: is added once a name has been seen; then 'in',
@@ -1265,7 +1275,7 @@ _zsh_highlight_main_highlighter_highlight_list()
       if [[ $arg == $'\x7b' ]]; then
         style=reserved-word
         if [[ $this_word == *':func_named:'* ]]; then
-          braces_stack='Y'"$braces_stack"
+          braces_stack='N'"$braces_stack"
         else
           braces_stack='F'"$braces_stack"
         fi
@@ -1278,6 +1288,8 @@ _zsh_highlight_main_highlighter_highlight_list()
         next_word=':start::start_of_pipeline:'
         if [[ $this_word != *':func_named:'* ]]; then
           next_word+=':func_anon:'
+        else
+          next_word+=':func_body:'
         fi
       else
         _zsh_highlight_main_highlighter_highlight_argument 1
@@ -1429,6 +1441,8 @@ _zsh_highlight_main_highlighter_highlight_list()
                               braces_stack='A'"$braces_stack"
                             elif [[ $this_word == *':func_anon:'* ]]; then
                               braces_stack='F'"$braces_stack"
+                            elif [[ $this_word == *':func_body:'* ]]; then
+                              braces_stack='N'"$braces_stack"
                             elif [[ $this_word == *':loop_body:'* ]]; then
                               braces_stack='L'"$braces_stack"
                             else
@@ -1678,7 +1692,7 @@ _zsh_highlight_main_highlighter_highlight_list()
                     style=unknown-token
                   else
                     if [[ $zsyh_user_options[multifuncdef] == on ]] || [[ $this_word == *':func_def:'* ]]; then
-                      next_word+=':start::start_of_pipeline:'
+                      next_word+=':start::start_of_pipeline::func_body:'
                     fi
                     style=reserved-word
                   fi
