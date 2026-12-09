@@ -858,7 +858,8 @@ _zsh_highlight_main_highlighter_highlight_list()
     #
     # We use the (Z+c+) flag so the entire comment is presented as one token in $arg.
     if [[ $zsyh_user_options[interactivecomments] == on && $arg[1] == $histchars[3] ]]; then
-      if [[ $this_word == *(':regular:'|':start:')* ]]; then
+      # A comment is fine wherever a newline may follow.
+      if [[ $this_word == *(':regular:'|':start:'|':case_in:'|':case_pat:'|':for_paren:'|':always_brace:')* ]]; then
         style=comment
       else
         style=unknown-token # prematurely terminated
