@@ -2227,16 +2227,24 @@ _zsh_highlight_main_highlighter_highlight_backtick()
 # Highlight special chars inside arithmetic expansions
 _zsh_highlight_main_highlighter_highlight_arithmetic()
 {
-  local -a saved_reply
-  local style
-  integer i j k paren_depth ret
+  local -a saved_reply match mbegin mend
+  local style MATCH
+  integer i j k paren_depth ret brace_depth MBEGIN MEND
   reply=()
 
   for (( i = $1 + 3 ; i <= end_pos - start_pos ; i += 1 )) ; do
     (( j = i + start_pos - 1 ))
     (( k = j + 1 ))
     case "$arg[$i]" in
-      [\'\"\\@{}])
+      '"')
+        # The expression undergoes quote removal, so «$(( "$x" + 1 ))» is valid.
+        saved_reply=($reply)
+        _zsh_highlight_main_highlighter_highlight_double_quote $i
+        (( i = REPLY ))
+        reply=($saved_reply $reply)
+        continue
+        ;;
+      [\'\\@{}])
         style=unknown-token
         ;;
       '(')
@@ -2285,7 +2293,22 @@ _zsh_highlight_main_highlighter_highlight_arithmetic()
             reply+=($(( start_pos + i - 1 )) $(( start_pos + i )) command-substitution-delimiter)
           fi
           continue
+        elif [[ $arg[i+1] == '{' ]]; then
+          # A parameter expansion such as «${#a[@]}»: skip to its closing brace.
+          brace_depth=0
+          while (( ++i <= end_pos - start_pos )); do
+            case $arg[i] in
+              ('{') (( brace_depth++ ));;
+              ('}') (( --brace_depth )) || break;;
+            esac
+          done
+          continue
         else
+          # A parameter expansion such as «$a[@]»: skip its subscript.
+          [[ $arg[i+1,-1] =~ '^[#=~^+]*([A-Za-z_][A-Za-z0-9_]*|[0-9]+|[*@#?$!-])' ]] && (( i += $#MATCH ))
+          if [[ $arg[i+1] == '[' ]]; then
+            (( i = ${arg[(ib:i+1:)\]]} ))
+          fi
           continue
         fi
         ;;
