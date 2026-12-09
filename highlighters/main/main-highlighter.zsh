@@ -686,6 +686,7 @@ _zsh_highlight_main_highlighter_highlight_list()
   #                has been seen; without one, the function is anonymous.
   # - :func_args:  An argument of «function { … }».  Unlike for «() { … }»,
   #                a redirection ends the arguments.
+  # - :func_def:   The '()' after the name in «NAME () …».
   # - :for_var:    A word after 'for', 'foreach' or 'select': a variable name
   #                or, for 'for', the '((' of «for (( … ; … ; … ))».
   #                :for_named: is added once a name has been seen; then 'in',
@@ -1331,6 +1332,14 @@ _zsh_highlight_main_highlighter_highlight_list()
            }; then
         # Without SHORT_LOOPS, the body must be «{ … }» or «do … done».
         style=unknown-token
+      elif [[ $args[1] == '()' && $res != reserved ]] && (( ! in_param && ! $#in_alias )) &&
+           [[ -z ${(M)ZSH_HIGHLIGHT_TOKENS_CONTROL_FLOW:#"$arg"} ]] &&
+           ! _zsh_highlight_main_highlighter_check_assign; then
+        # «NAME () …» defines a function; NAME is not a command (cf. #223).
+        # An assignment is not a name: «x=1 () …» is a parse error.
+        _zsh_highlight_main_highlighter_highlight_argument 1 0
+        next_word=':regular::func_def:'
+        continue
       elif (( ${+precommand_options[$arg]} )) && _zsh_highlight_main__is_runnable $arg; then
         style=precommand
         () {
@@ -1617,8 +1626,7 @@ _zsh_highlight_main_highlighter_highlight_list()
                      [[ $this_word == *':after_compound:'* ]]; then
                     style=unknown-token
                   else
-                    if [[ $zsyh_user_options[multifuncdef] == on ]] || false # TODO: or if the previous word was a command word
-                    then
+                    if [[ $zsyh_user_options[multifuncdef] == on ]] || [[ $this_word == *':func_def:'* ]]; then
                       next_word+=':start::start_of_pipeline:'
                     fi
                     style=reserved-word
