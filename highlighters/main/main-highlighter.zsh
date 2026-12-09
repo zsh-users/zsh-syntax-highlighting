@@ -657,6 +657,8 @@ _zsh_highlight_main_highlighter_highlight_list()
   # - :regular:    "Not a command word", and command delimiters are permitted.
   #                Mainly used to detect premature termination of commands.
   # - :always:     The word 'always' in the «{ foo } always { bar }» syntax.
+  # - :always_brace: The word after 'always'.  Only '{' (or a separator,
+  #                after which '{' must follow) may come there.
   # - :after_cond: The word after the condition of 'if', 'elif', 'while' or
   #                'until', when that condition ends with a delimited command
   #                («[[ … ]]», «(( … ))», «( … )» or «{ … }»).  That word may
@@ -919,8 +921,8 @@ _zsh_highlight_main_highlighter_highlight_list()
       if (( in_redirection == 1 )); then
         # Two consecutive redirection operators is an error.
         _zsh_highlight_main_add_region_highlight $start_pos $end_pos unknown-token
-      elif [[ $this_word == *':if_brace_end:'* ]]; then
-        # «if [[ … ]] { … } > file» is a parse error.
+      elif [[ $this_word == *(':if_brace_end:'|':always_brace:')* ]]; then
+        # «if [[ … ]] { … } > file» and «{ … } always > file» are parse errors.
         in_redirection=2
         _zsh_highlight_main_add_region_highlight $start_pos $end_pos unknown-token
       else
@@ -1120,6 +1122,12 @@ _zsh_highlight_main_highlighter_highlight_list()
         else
           style=unknown-token
         fi
+      elif [[ $this_word == *':always_brace:'* ]]; then
+        if [[ $arg == (';'|$'\n') ]]; then
+          style=commandseparator
+        else
+          style=unknown-token
+        fi
       elif [[ $this_word == *':for_paren:'* ]]; then
         # Newlines separate the words of «for x ( … )».  As in an array
         # assignment, a semicolon there is valid but probably unintended
@@ -1165,7 +1173,7 @@ _zsh_highlight_main_highlighter_highlight_list()
       fi
 
       # Second, determine the style of next_word.
-      if [[ $this_word == *':for_paren:'* ]]; then
+      if [[ $this_word == *(':for_paren:'|':always_brace:')* ]]; then
         next_word=$this_word
       elif [[ $this_word == *(':for_named:'|':for_in:'|':for_body:')* ]] &&
            [[ $arg == (';'|$'\n') ]]; then
@@ -1198,7 +1206,14 @@ _zsh_highlight_main_highlighter_highlight_list()
       style=reserved-word # de facto a reserved word, although not de jure
       highlight_glob=true
       saw_assignment=false
-      next_word=':start::start_of_pipeline:' # only left brace is allowed, apparently
+      next_word=':always_brace:'
+    elif ! (( in_redirection)) && [[ $this_word == *':always_brace:'* ]]; then
+      # «{ … } always { … }»: see par_subsh() in zsh's Src/parse.c.
+      if [[ $arg == $'\x7b' ]]; then
+        style=reserved-word
+        braces_stack='Y'"$braces_stack"
+        next_word=':start::start_of_pipeline:'
+      fi
     elif ! (( in_redirection)) && [[ $this_word == *':func_name:'* ]]; then
       # «function NAME… [()] { … }» or «function { … } ARG…»
       if [[ $arg == $'\x7b' ]]; then
