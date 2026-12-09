@@ -326,6 +326,14 @@ _zsh_highlight_main__compound_end() {
   fi
 }
 
+# Set $next_word for the start of the body of 'for', 'foreach' or 'select'.
+_zsh_highlight_main__for_body() {
+  next_word=':start::start_of_pipeline::regular::for_body::loop_body:'
+  if [[ $this_word == *':foreach:'* ]]; then
+    next_word+=':foreach:'
+  fi
+}
+
 # Handle a '}' that closes a brace group.  Set $style and $next_word.
 _zsh_highlight_main__close_brace() {
   case $braces_stack[1] in
@@ -652,6 +660,17 @@ _zsh_highlight_main_highlighter_highlight_list()
   #                has been seen; without one, the function is anonymous.
   # - :func_args:  An argument of «function { … }».  Unlike for «() { … }»,
   #                a redirection ends the arguments.
+  # - :for_var:    A word after 'for', 'foreach' or 'select': a variable name
+  #                or, for 'for', the '((' of «for (( … ; … ; … ))».
+  #                :for_named: is added once a name has been seen; then 'in',
+  #                '(', a separator, 'do' or '{' may follow as well.
+  # - :for_in:     A word after 'in' in «for x in …», up to a separator.
+  # - :for_paren:  A word in «for x ( … )».  Newlines are allowed there.
+  # - :for_arith:  A word in «for (( … ; … ; … ))».
+  # - :for_body:   The start of the body of 'for', 'foreach' or 'select':
+  #                'do', '{', or (under SHORT_LOOPS) a single command; for
+  #                'foreach' (marked :foreach:) and under CSH_JUNKIE_LOOPS, a
+  #                list ended by 'end'.  Separators may come first.
   #
   # When the kind of a word is not yet known, $this_word / $next_word may contain
   # multiple states.  For example, after "sudo -i", the next word may be either
@@ -854,6 +873,18 @@ _zsh_highlight_main_highlighter_highlight_list()
       fi
     fi
 
+    # The header of «for (( … ; … ; … ))».  As for «(( … ))», highlight just
+    # the parentheses.
+    if [[ $this_word == *':for_arith:'* ]] && (( ! in_redirection )); then
+      if [[ $arg == '))' ]]; then
+        _zsh_highlight_main_add_region_highlight $start_pos $end_pos reserved-word
+        _zsh_highlight_main__for_body
+      else
+        next_word=$this_word
+      fi
+      continue
+    fi
+
     # Analyse the current word.
     if _zsh_highlight_main__is_redirection $arg ; then
       if (( in_redirection == 1 )); then
@@ -983,6 +1014,21 @@ _zsh_highlight_main_highlighter_highlight_list()
         else
           style=unknown-token
         fi
+      elif [[ $this_word == *':for_paren:'* ]]; then
+        # Newlines separate the words of «for x ( … )».  As in an array
+        # assignment, a semicolon there is valid but probably unintended
+        # (compare issue #691).
+        if [[ $arg == $'\n' ]]; then
+          style=commandseparator
+        else
+          style=unknown-token
+        fi
+      elif [[ $this_word == *(':for_named:'|':for_in:'|':for_body:')* ]]; then
+        if [[ $arg == (';'|$'\n') ]]; then
+          style=commandseparator
+        else
+          style=unknown-token
+        fi
       elif $in_array_assignment; then
         case $arg in
           # Literal newlines are just fine.
@@ -1013,7 +1059,12 @@ _zsh_highlight_main_highlighter_highlight_list()
       fi
 
       # Second, determine the style of next_word.
-      if [[ $arg == $'\n' ]] && $in_array_assignment; then
+      if [[ $this_word == *':for_paren:'* ]]; then
+        next_word=$this_word
+      elif [[ $this_word == *(':for_named:'|':for_in:'|':for_body:')* ]] &&
+           [[ $arg == (';'|$'\n') ]]; then
+        _zsh_highlight_main__for_body
+      elif [[ $arg == $'\n' ]] && $in_array_assignment; then
         # literal newline inside an array assignment
         next_word=':regular:'
       elif [[ $arg == ';' ]] && $in_array_assignment; then
@@ -1065,6 +1116,64 @@ _zsh_highlight_main_highlighter_highlight_list()
         next_word=':regular::func_name::func_named:'
         continue
       fi
+    elif ! (( in_redirection)) && [[ $this_word == *(':for_var:'|':for_in:'|':for_paren:')* ]]; then
+      # The header of 'for', 'foreach' or 'select'.  See par_for() in zsh's
+      # Src/parse.c.
+      if [[ $this_word == *':for_paren:'* ]]; then
+        if [[ $arg == $'\x29' ]]; then
+          style=reserved-word
+          _zsh_highlight_main__for_body
+        else
+          _zsh_highlight_main_highlighter_highlight_argument 1
+          next_word=$this_word
+          continue
+        fi
+      elif [[ $this_word == *':for_in:'* ]]; then
+        _zsh_highlight_main_highlighter_highlight_argument 1
+        next_word=$this_word
+        continue
+      elif [[ $this_word != *':for_named:'* ]]; then
+        if [[ $arg == '((' && $this_word != *':foreach:'* ]]; then
+          # «for (( … ; … ; … ))»
+          style=reserved-word
+          next_word=':for_arith:'
+        else
+          # The first variable name
+          style=default
+          next_word=':regular::for_var::for_named:'
+        fi
+      elif [[ $arg == 'in' ]]; then
+        style=default
+        next_word=':regular::for_in:'
+      elif [[ $arg == $'\x28' ]]; then
+        style=reserved-word
+        next_word=':for_paren:'
+      elif [[ $arg == $'\x28'*$'\x29' ]]; then
+        # «for x y (a b)»: here ${(z)} returns the words and the parentheses
+        # as a single word.
+        _zsh_highlight_main_highlighter_highlight_argument 1
+        _zsh_highlight_main_add_region_highlight $start_pos $((start_pos + 1)) reserved-word
+        _zsh_highlight_main_add_region_highlight $((end_pos - 1)) $end_pos reserved-word
+        _zsh_highlight_main__for_body
+        continue
+      elif [[ $arg == 'do' ]]; then
+        # «for x do …; done»
+        style=reserved-word
+        braces_stack='D'"$braces_stack"
+        next_word=':start::start_of_pipeline:'
+      elif [[ $arg == $'\x7b' ]]; then
+        # «for x { … }»
+        style=reserved-word
+        braces_stack='L'"$braces_stack"
+        next_word=':start::start_of_pipeline:'
+      else
+        # Another variable name
+        style=default
+        next_word=':regular::for_var::for_named:'
+      fi
+      if [[ $this_word == *':foreach:'* && $next_word == *':for_'* ]]; then
+        next_word+=':foreach:'
+      fi
     elif ! (( in_redirection)) && [[ $this_word == *':start:'* ]]; then # $arg is the command word
       if [[ $this_word == *':after_cond:'* ]] && [[ $arg != ($'\x7b'|then|do) ]]; then
         # The short body of «if [[ … ]] cmd» or «while (( … )) cmd».  It needs
@@ -1080,12 +1189,20 @@ _zsh_highlight_main_highlighter_highlight_list()
         # may follow it.
         braces_stack='a'"$braces_stack"
       fi
+      if [[ $this_word == *':for_body:'* ]] && [[ $arg != ($'\x7b'|do) ]] &&
+         [[ $this_word == *':foreach:'* || $zsyh_user_options[cshjunkieloops] == on ]]; then
+        # The body is a list ended by 'end'.
+        braces_stack='$'"$braces_stack"
+      fi
       if [[ $this_word == *':if_brace_end:'* ]] && [[ $arg != (elif|else|fi) ]]; then
         # Only 'elif', 'else', 'fi', a newline or a semicolon may follow
         # «if [[ … ]] { … }».
         style=unknown-token
-      elif [[ $this_word == *':after_cond:'* ]] && [[ $arg != ($'\x7b'|then|do) ]] &&
-           [[ $zsyh_user_options[shortloops] != on ]]; then
+      elif [[ $zsyh_user_options[shortloops] != on ]] && {
+             { [[ $this_word == *':after_cond:'* ]] && [[ $arg != ($'\x7b'|then|do) ]] } ||
+             { [[ $this_word == *':for_body:'* && $this_word != *':foreach:'* ]] &&
+               [[ $zsyh_user_options[cshjunkieloops] != on ]] && [[ $arg != ($'\x7b'|do) ]] }
+           }; then
         # Without SHORT_LOOPS, the body must be «{ … }» or «do … done».
         style=unknown-token
       elif (( ${+precommand_options[$arg]} )) && _zsh_highlight_main__is_runnable $arg; then
@@ -1179,8 +1296,13 @@ _zsh_highlight_main_highlighter_highlight_list()
                             _zsh_highlight_main__stack_pop '?' &&
                               _zsh_highlight_main__compound_end 0
                             ;;
+                          (for|select)
+                            next_word=':for_var:'
+                            ;;
                           ('foreach')
-                            braces_stack='$'"$braces_stack"
+                            # The '$' for 'end' is pushed when the body starts,
+                            # unless the body is «{ … }» or «do … done».
+                            next_word=':for_var::foreach:'
                             ;;
                           ('end')
                             _zsh_highlight_main__stack_pop '$' reserved-word &&
