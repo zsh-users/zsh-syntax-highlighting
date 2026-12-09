@@ -609,6 +609,8 @@ _zsh_highlight_main_highlighter_highlight_list()
   local alias_style param_style last_arg arg buf=$4 highlight_glob=true saw_assignment=false style
   local in_array_assignment=false # true between 'a=(' and the matching ')'
   local in_typeset=false # true in the arguments of 'typeset' and the like
+  # In a 'case' pattern list: whether it started with '(', and how many groups are open
+  integer case_lead=0 case_depth=0
   # in_alias is an array of integers with each element equal to the number
   #     of shifts needed until arg=args[1] pops an arg from the next level up
   #     alias or from BUFFER.
@@ -1068,15 +1070,46 @@ _zsh_highlight_main_highlighter_highlight_list()
         _zsh_highlight_main__stack_pop 'K' reserved-word && _zsh_highlight_main__compound_end
       elif [[ $arg == ('|'|'||') ]]; then
         # ${(z)} returns «a||b)», which has an empty alternative, as 'a' '||' 'b' ')'.
-        style=reserved-word
+        if (( case_depth )); then
+          style=default
+        else
+          style=reserved-word
+        fi
         next_word=':case_alt:'
       elif [[ $this_word == *':case_pat:'* && $arg == $'\x28' ]]; then
+        # Either the '(' that may start a pattern list, or a group, as in
+        # «(a|b)c)»: the matching ')' tells.
+        case_lead=1 case_depth=0
         style=reserved-word
         next_word=':case_alt:'
+      elif [[ $arg == $'\x28' ]] && [[ $this_word == *':case_alt:'* || ( $this_word == *':case_more:'* && offset -eq 0 ) ]]; then
+        # A group, which ${(z)} returns as separate words: «a|(b|c)d)».
+        (( case_depth++ ))
+        style=default
+        next_word=':case_alt:'
+      elif [[ $arg == $'\x29' ]] && (( case_depth )); then
+        (( case_depth-- ))
+        style=default
+        next_word=':case_more:'
+      elif [[ $arg == $'\x29' && $this_word != *':case_pat:'* ]] && (( case_lead )) &&
+           { [[ $args[1] == ($'\x29'|'|'|'||') ]] ||
+             { [[ -n $proc_buf && $proc_buf[1] != [[:space:]] && $args[1] != (';;'|';&'|';|') ]] &&
+               [[ -z ${(M)ZSH_HIGHLIGHT_TOKENS_COMMANDSEPARATOR:#"$args[1]"} ]] } }; then
+        # «(a|b)c)» or «(a))»: the first '(' started a group, not the list.
+        case_lead=0
+        style=reserved-word
+        next_word=':case_more:'
       elif [[ $this_word != *':case_pat:'* && $arg == $'\x29' ]]; then
+        case_lead=0
         style=reserved-word
         next_word=':start::start_of_pipeline:'
         _zsh_highlight_main__resplit
+      elif [[ $this_word == *':case_more:'* ]] && (( offset == 0 )) &&
+           [[ $arg != (';;'|';&'|';|') && -z ${(M)ZSH_HIGHLIGHT_TOKENS_COMMANDSEPARATOR:#"$arg"} ]]; then
+        # The rest of a pattern after a group: the 'd' in «a|(b|c)d)».
+        _zsh_highlight_main_highlighter_highlight_argument 1 0
+        next_word=':case_more:'
+        continue
       elif [[ $this_word == *':case_more:'* ]] || [[ $arg == ($'\x29'|';;'|';&'|';|') ]] ||
            [[ -n ${(M)ZSH_HIGHLIGHT_TOKENS_COMMANDSEPARATOR:#"$arg"} ]]; then
         # A pattern must be followed by '|' or ')', and a pattern list may
