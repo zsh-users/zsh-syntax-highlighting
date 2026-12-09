@@ -1672,6 +1672,12 @@ _zsh_highlight_main_highlighter_highlight_list()
                     # A word after a complete compound command, as in «[[ x ]] y»
                     # or «( x ) y», is a parse error.
                     style=unknown-token
+                  elif (( ! in_redirection )) && $highlight_glob && [[ $braces_stack[1] != 'T' ]] &&
+                       [[ $zsyh_user_options[bareglobqual] == on && $zsyh_user_options[shglob] != on ]] &&
+                       [[ $arg == (#b)(*)'('([[:blank:]][^\|\(~\)]#)')' && $match[1] != *[\$\<\>=\(] ]]; then
+                    # Glob qualifiers, such as the «( )» in «foo ( )», can't start
+                    # with a blank: zsh fails with "unknown file attribute".
+                    style=unknown-token
                   else
                     _zsh_highlight_main_highlighter_highlight_argument 1 $(( 1 != in_redirection ))
                     continue
