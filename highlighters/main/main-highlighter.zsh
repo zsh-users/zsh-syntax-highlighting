@@ -608,6 +608,7 @@ _zsh_highlight_main_highlighter_highlight_list()
   # param_style is analogous for parameter expansions
   local alias_style param_style last_arg arg buf=$4 highlight_glob=true saw_assignment=false style
   local in_array_assignment=false # true between 'a=(' and the matching ')'
+  local in_typeset=false # true in the arguments of 'typeset' and the like
   # in_alias is an array of integers with each element equal to the number
   #     of shifts needed until arg=args[1] pops an arg from the next level up
   #     alias or from BUFFER.
@@ -1299,6 +1300,7 @@ _zsh_highlight_main_highlighter_highlight_list()
         next_word+=':foreach:'
       fi
     elif ! (( in_redirection)) && [[ $this_word == *':start:'* ]]; then # $arg is the command word
+      in_typeset=false
       if [[ $this_word == *':after_cond:'* ]] && [[ $arg != ($'\x7b'|then|do) ]]; then
         # The short body of «if [[ … ]] cmd» or «while (( … )) cmd».  It needs
         # no 'fi' or 'done'.
@@ -1579,6 +1581,9 @@ _zsh_highlight_main_highlighter_highlight_list()
       elif [[ $arg == '()' && $style == reserved-word ]]; then
         # «() { … } arguments»
         next_word+=':anon_fn:'
+      elif [[ $arg == (declare|export|float|integer|local|private|readonly|typeset) ]] &&
+           [[ $res == (reserved|builtin) ]]; then
+        in_typeset=true
       fi
     elif _zsh_highlight_main__is_global_alias "$arg"; then # $arg is a global alias that isn't in command position
       style=global-alias
@@ -1590,7 +1595,9 @@ _zsh_highlight_main_highlighter_highlight_list()
                     _zsh_highlight_main_add_region_highlight $start_pos $end_pos assign
                     _zsh_highlight_main_add_region_highlight $start_pos $end_pos reserved-word
                     in_array_assignment=false
-                    next_word+=':start:'
+                    if ! $in_typeset; then
+                      next_word+=':start:'
+                    fi
                     continue
                   elif (( in_redirection )); then
                     style=unknown-token
@@ -1641,6 +1648,18 @@ _zsh_highlight_main_highlighter_highlight_list()
                     # no expression parser to tell the two apart, so we treat
                     # both as operators.  At worst, that misses an error.
                     style=default
+                  elif $in_typeset && ! $in_array_assignment && (( ! in_redirection )) &&
+                       [[ $arg == [[:alpha:]_][[:alnum:]_]#(|\[*\])(|+)=\(* && $arg != *\) ]]; then
+                    # «local a=(x;y)»: ${(z)} splits it at the semicolon, as 'a=(x'
+                    # ';' 'y' ')'.  Highlight it like «a=(x;y)».
+                    in_array_assignment=true
+                    local i=$(( arg[(i)=] + 1 ))
+                    _zsh_highlight_main_add_region_highlight $start_pos $end_pos assign
+                    _zsh_highlight_main_add_region_highlight $(( start_pos + i - 1 )) $(( start_pos + i )) reserved-word
+                    if (( i < $#arg )); then
+                      _zsh_highlight_main_highlighter_highlight_argument $(( i + 1 ))
+                    fi
+                    continue
                   elif [[ $this_word == *':after_compound:'* ]] && (( ! in_redirection )); then
                     # A word after a complete compound command, as in «[[ x ]] y»
                     # or «( x ) y», is a parse error.
