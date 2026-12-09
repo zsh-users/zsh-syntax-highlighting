@@ -699,6 +699,7 @@ _zsh_highlight_main_highlighter_highlight_list()
   # - :func_def:   The '()' after the name in «NAME () …».
   # - :func_body:  The word after the '()' of a named function.  If it is '{',
   #                it starts the body.
+  # - :func_keyword: The word after the '()' of «function f ()».
   # - :for_var:    A word after 'for', 'foreach' or 'select': a variable name
   #                or, for 'for', the '((' of «for (( … ; … ; … ))».
   #                :for_named: is added once a name has been seen; then 'in',
@@ -1285,7 +1286,8 @@ _zsh_highlight_main_highlighter_highlight_list()
         _zsh_highlight_main__close_brace
       elif [[ $arg == '()' ]]; then
         style=reserved-word
-        next_word=':start::start_of_pipeline:'
+        # Unlike «f () cmd», «function f () cmd» needs SHORT_LOOPS.
+        next_word=':start::start_of_pipeline::func_keyword:'
         if [[ $this_word != *':func_named:'* ]]; then
           next_word+=':func_anon:'
         else
@@ -1391,7 +1393,8 @@ _zsh_highlight_main_highlighter_highlight_list()
       elif [[ $zsyh_user_options[shortloops] != on ]] && {
              { [[ $this_word == *':after_cond:'* ]] && [[ $arg != ($'\x7b'|then|do) ]] } ||
              { [[ $this_word == *':for_body:'* && $this_word != *':foreach:'* ]] &&
-               [[ $zsyh_user_options[cshjunkieloops] != on ]] && [[ $arg != ($'\x7b'|do) ]] }
+               [[ $zsyh_user_options[cshjunkieloops] != on ]] && [[ $arg != ($'\x7b'|do) ]] } ||
+             { [[ $this_word == *':func_keyword:'* ]] && [[ $arg != $'\x7b' ]] }
            }; then
         # Without SHORT_LOOPS, the body must be «{ … }» or «do … done».
         style=unknown-token
