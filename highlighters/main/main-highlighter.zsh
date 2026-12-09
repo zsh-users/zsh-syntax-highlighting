@@ -368,6 +368,12 @@ _zsh_highlight_main__close_brace() {
       style=reserved-word
       next_word=':regular:'
       ;;
+    (K)
+      # «case WORD { … }»
+      braces_stack=${braces_stack:1}
+      style=reserved-word
+      _zsh_highlight_main__compound_end
+      ;;
     (F)
       # The body of «function { … }», which may take arguments too.
       braces_stack=${braces_stack:1}
@@ -615,6 +621,8 @@ _zsh_highlight_main_highlighter_highlight_list()
   # "A" for the body of an anonymous function, «() { … }»
   # "F" for the body of an anonymous function, «function { … }»
   # "L" for the body of a loop in the «while [[ … ]] { … }» or «repeat 3 { … }» syntax
+  # "C" for 'case'/'esac'
+  # "K" for the braces of «case WORD { … }»
   local braces_stack=$2
 
   # State machine
@@ -667,6 +675,12 @@ _zsh_highlight_main_highlighter_highlight_list()
   # - :for_in:     A word after 'in' in «for x in …», up to a separator.
   # - :for_paren:  A word in «for x ( … )».  Newlines are allowed there.
   # - :for_arith:  A word in «for (( … ; … ; … ))».
+  # - :case_word:  The word after 'case'.
+  # - :case_in:    The word after that: 'in' or '{' (separators may come first).
+  # - :case_pat:   The start of a pattern list: '(' or a pattern; or 'esac'
+  #                or '}', which ends the 'case'.
+  # - :case_alt:   A pattern after '|' or '(', or the ')' that ends the list.
+  # - :case_more:  The word after a pattern: '|' or ')'.
   # - :for_body:   The start of the body of 'for', 'foreach' or 'select':
   #                'do', '{', or (under SHORT_LOOPS) a single command; for
   #                'foreach' (marked :foreach:) and under CSH_JUNKIE_LOOPS, a
@@ -1000,7 +1014,82 @@ _zsh_highlight_main_highlighter_highlight_list()
     fi
 
     # The Great Fork: is this a command word?  Is this a non-command word?
-    if [[ -n ${(M)ZSH_HIGHLIGHT_TOKENS_COMMANDSEPARATOR:#"$arg"} ]] &&
+    if (( ! in_redirection )) &&
+       [[ $this_word == *(':case_word:'|':case_in:'|':case_pat:'|':case_alt:'|':case_more:')* ]]; then
+      # The parts of 'case' other than the lists: see par_case() in zsh's
+      # Src/parse.c.
+      if [[ $this_word == *':case_word:'* ]]; then
+        if [[ -n ${(M)ZSH_HIGHLIGHT_TOKENS_COMMANDSEPARATOR:#"$arg"} || $arg == (';;'|';&'|';|') ]]; then
+          style=unknown-token
+          next_word=':start:'
+        else
+          _zsh_highlight_main_highlighter_highlight_argument 1 0
+          next_word=':case_in:'
+          continue
+        fi
+      elif [[ $this_word == *':case_in:'* ]]; then
+        next_word=':case_in:'
+        if [[ $arg == (';'|$'\n') ]]; then
+          style=commandseparator
+        elif [[ $arg == 'in' ]]; then
+          style=default
+          braces_stack='C'"$braces_stack"
+          next_word=':case_pat:'
+        elif [[ $arg == $'\x7b' ]]; then
+          style=reserved-word
+          braces_stack='K'"$braces_stack"
+          next_word=':case_pat:'
+        fi
+      elif [[ $this_word == *':case_pat:'* && $arg == (';'|$'\n') ]]; then
+        style=commandseparator
+        next_word=':case_pat:'
+      elif [[ $this_word == *':case_pat:'* && $arg == 'esac' ]]; then
+        _zsh_highlight_main__stack_pop 'C' reserved-word && _zsh_highlight_main__compound_end
+      elif [[ $this_word == *':case_pat:'* && $arg == $'\x7d' ]]; then
+        _zsh_highlight_main__stack_pop 'K' reserved-word && _zsh_highlight_main__compound_end
+      elif [[ $arg == ('|'|'||') ]]; then
+        # ${(z)} returns «a||b)», which has an empty alternative, as 'a' '||' 'b' ')'.
+        style=reserved-word
+        next_word=':case_alt:'
+      elif [[ $this_word == *':case_pat:'* && $arg == $'\x28' ]]; then
+        style=reserved-word
+        next_word=':case_alt:'
+      elif [[ $this_word != *':case_pat:'* && $arg == $'\x29' ]]; then
+        style=reserved-word
+        next_word=':start::start_of_pipeline:'
+      elif [[ $this_word == *':case_more:'* ]] || [[ $arg == ($'\x29'|';;'|';&'|';|') ]] ||
+           [[ -n ${(M)ZSH_HIGHLIGHT_TOKENS_COMMANDSEPARATOR:#"$arg"} ]]; then
+        # A pattern must be followed by '|' or ')', and a pattern list may
+        # not be empty.
+        style=unknown-token
+        if [[ $arg == $'\x29' ]]; then
+          next_word=':start::start_of_pipeline:'
+        else
+          next_word=$this_word
+        fi
+      elif [[ $this_word == *':case_pat:'* && $arg == $'\x28'*$'\x29' && $args[1] != ('|'|$'\x29') ]]; then
+        # «(PATTERN) LIST»: ${(z)} returns the pattern and its parentheses as
+        # a single word.
+        _zsh_highlight_main_highlighter_highlight_argument 1 0
+        _zsh_highlight_main_add_region_highlight $start_pos $((start_pos + 1)) reserved-word
+        _zsh_highlight_main_add_region_highlight $((end_pos - 1)) $end_pos reserved-word
+        next_word=':start::start_of_pipeline:'
+        continue
+      else
+        # A pattern
+        _zsh_highlight_main_highlighter_highlight_argument 1 0
+        next_word=':case_more:'
+        continue
+      fi
+    elif [[ $arg == (';;'|';&'|';|') ]]; then
+      # The end of the list of a 'case' item
+      if (( ! in_redirection )) && ! $in_array_assignment && [[ $braces_stack[1] == [CK] ]]; then
+        style=commandseparator
+        next_word=':case_pat:'
+      else
+        style=unknown-token
+      fi
+    elif [[ -n ${(M)ZSH_HIGHLIGHT_TOKENS_COMMANDSEPARATOR:#"$arg"} ]] &&
        [[ $braces_stack != *T* || $arg != ('||'|'&&') ]]; then
 
       # First, determine the style of the command separator itself.
@@ -1298,6 +1387,13 @@ _zsh_highlight_main_highlighter_highlight_list()
                             ;;
                           (for|select)
                             next_word=':for_var:'
+                            ;;
+                          ('case')
+                            next_word=':case_word:'
+                            ;;
+                          ('esac')
+                            _zsh_highlight_main__stack_pop 'C' reserved-word &&
+                              _zsh_highlight_main__compound_end
                             ;;
                           ('foreach')
                             # The '$' for 'end' is pushed when the body starts,
