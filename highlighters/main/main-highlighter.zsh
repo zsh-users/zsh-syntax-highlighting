@@ -694,6 +694,8 @@ _zsh_highlight_main_highlighter_highlight_list()
   #                :for_named: is added once a name has been seen; then 'in',
   #                '(', a separator, 'do' or '{' may follow as well.
   # - :for_in:     A word after 'in' in «for x in …», up to a separator.
+  # - :for_in_ok:  With :for_body:, after newlines that follow the variable
+  #                names: 'in' may still come here.
   # - :for_paren:  A word in «for x ( … )».  Newlines are allowed there.
   # - :for_arith:  A word in «for (( … ; … ; … ))».
   # - :case_word:  The word after 'case'.
@@ -1214,6 +1216,10 @@ _zsh_highlight_main_highlighter_highlight_list()
       elif [[ $this_word == *(':for_named:'|':for_in:'|':for_body:')* ]] &&
            [[ $arg == (';'|$'\n') ]]; then
         _zsh_highlight_main__for_body
+        if [[ $arg == $'\n' && $this_word == *(':for_named:'|':for_in_ok:')* && $this_word != *':for_in:'* ]]; then
+          # «for x⏎in a b; do …»: newlines may come before 'in'.
+          next_word+=':for_in_ok:'
+        fi
       elif [[ $arg == $'\n' ]] && $in_array_assignment; then
         # literal newline inside an array assignment
         next_word=':regular:'
@@ -1273,6 +1279,13 @@ _zsh_highlight_main_highlighter_highlight_list()
         _zsh_highlight_main_highlighter_highlight_argument 1
         next_word=':regular::func_name::func_named:'
         continue
+      fi
+    elif ! (( in_redirection)) && [[ $this_word == *':for_in_ok:'* && $arg == 'in' ]]; then
+      # «for x⏎in a b; do …»
+      style=default
+      next_word=':regular::for_in:'
+      if [[ $this_word == *':foreach:'* ]]; then
+        next_word+=':foreach:'
       fi
     elif ! (( in_redirection)) && [[ $this_word == *(':for_var:'|':for_in:'|':for_paren:')* ]]; then
       # The header of 'for', 'foreach' or 'select'.  See par_for() in zsh's
