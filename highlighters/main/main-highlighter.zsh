@@ -334,6 +334,21 @@ _zsh_highlight_main__for_body() {
   fi
 }
 
+# ${(z)} splits the word after the ')' that ends the word list of 'for' or a
+# 'case' pattern, or after the '{' of «function NAME {», as if that word were
+# not in command position.  So it returns a subshell or a brace group there as
+# a single word, «(cmd)» or «{cmd}», or as «(cmd arg» followed by more words.
+# Split that word again: a new ${(z)} starts in command position.
+_zsh_highlight_main__resplit() {
+  [[ $args[1] == ($'\x28'|$'\x7b')* ]] || return
+  (( $#in_alias || in_param )) && return
+  if [[ $zsyh_user_options[interactivecomments] == on ]]; then
+    args=( ${(zZ+c+)args[1]} "${(@)args[2,-1]}" )
+  else
+    args=( ${(z)args[1]} "${(@)args[2,-1]}" )
+  fi
+}
+
 # Handle a '}' that closes a brace group.  Set $style and $next_word.
 _zsh_highlight_main__close_brace() {
   case $braces_stack[1] in
@@ -1057,6 +1072,7 @@ _zsh_highlight_main_highlighter_highlight_list()
       elif [[ $this_word != *':case_pat:'* && $arg == $'\x29' ]]; then
         style=reserved-word
         next_word=':start::start_of_pipeline:'
+        _zsh_highlight_main__resplit
       elif [[ $this_word == *':case_more:'* ]] || [[ $arg == ($'\x29'|';;'|';&'|';|') ]] ||
            [[ -n ${(M)ZSH_HIGHLIGHT_TOKENS_COMMANDSEPARATOR:#"$arg"} ]]; then
         # A pattern must be followed by '|' or ')', and a pattern list may
@@ -1074,6 +1090,7 @@ _zsh_highlight_main_highlighter_highlight_list()
         _zsh_highlight_main_add_region_highlight $start_pos $((start_pos + 1)) reserved-word
         _zsh_highlight_main_add_region_highlight $((end_pos - 1)) $end_pos reserved-word
         next_word=':start::start_of_pipeline:'
+        _zsh_highlight_main__resplit
         continue
       else
         # A pattern
@@ -1192,6 +1209,7 @@ _zsh_highlight_main_highlighter_highlight_list()
           braces_stack='F'"$braces_stack"
         fi
         next_word=':start::start_of_pipeline:'
+        _zsh_highlight_main__resplit
       elif [[ $arg == $'\x7d' ]]; then
         _zsh_highlight_main__close_brace
       elif [[ $arg == '()' ]]; then
@@ -1212,6 +1230,7 @@ _zsh_highlight_main_highlighter_highlight_list()
         if [[ $arg == $'\x29' ]]; then
           style=reserved-word
           _zsh_highlight_main__for_body
+          _zsh_highlight_main__resplit
         else
           _zsh_highlight_main_highlighter_highlight_argument 1
           next_word=$this_word
@@ -1244,6 +1263,7 @@ _zsh_highlight_main_highlighter_highlight_list()
         _zsh_highlight_main_add_region_highlight $start_pos $((start_pos + 1)) reserved-word
         _zsh_highlight_main_add_region_highlight $((end_pos - 1)) $end_pos reserved-word
         _zsh_highlight_main__for_body
+        _zsh_highlight_main__resplit
         continue
       elif [[ $arg == 'do' ]]; then
         # «for x do …; done»
