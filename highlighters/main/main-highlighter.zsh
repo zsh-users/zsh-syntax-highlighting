@@ -360,6 +360,12 @@ _zsh_highlight_main__close_brace() {
       style=reserved-word
       next_word=':regular:'
       ;;
+    (F)
+      # The body of «function { … }», which may take arguments too.
+      braces_stack=${braces_stack:1}
+      style=reserved-word
+      next_word=':regular::func_args:'
+      ;;
     (*)
       style=unknown-token
       ;;
@@ -599,6 +605,7 @@ _zsh_highlight_main_highlighter_highlight_list()
   # "I" for the body of 'if'/'elif' in the «if [[ … ]] { … }» syntax
   # "E" for the body of 'else' in that syntax
   # "A" for the body of an anonymous function, «() { … }»
+  # "F" for the body of an anonymous function, «function { … }»
   # "L" for the body of a loop in the «while [[ … ]] { … }» or «repeat 3 { … }» syntax
   local braces_stack=$2
 
@@ -640,6 +647,11 @@ _zsh_highlight_main_highlighter_highlight_list()
   #                starts the body of an anonymous function.
   # - :loop_body:  The first word of the body of a loop.  If it is '{', the
   #                body is «{ … }».
+  # - :func_name:  A word after 'function': a function name, '()' or the '{'
+  #                that starts the body.  :func_named: is added once a name
+  #                has been seen; without one, the function is anonymous.
+  # - :func_args:  An argument of «function { … }».  Unlike for «() { … }»,
+  #                a redirection ends the arguments.
   #
   # When the kind of a word is not yet known, $this_word / $next_word may contain
   # multiple states.  For example, after "sudo -i", the next word may be either
@@ -725,6 +737,9 @@ _zsh_highlight_main_highlighter_highlight_list()
     if (( in_redirection == 0 )); then
       this_word=$next_word
       next_word=':regular:'
+      if [[ $this_word == *':func_args:'* ]]; then
+        next_word+=':func_args:'
+      fi
     elif (( !in_param )); then
       # Stall $next_word.
       (( --in_redirection ))
@@ -849,6 +864,10 @@ _zsh_highlight_main_highlighter_highlight_list()
         in_redirection=2
         _zsh_highlight_main_add_region_highlight $start_pos $end_pos unknown-token
       else
+        if [[ $this_word == *':func_args:'* ]]; then
+          # «function { … } > file arg» is a parse error.
+          this_word=':regular::after_compound:'
+        fi
         in_redirection=2
         _zsh_highlight_main_add_region_highlight $start_pos $end_pos redirection
       fi
@@ -1023,6 +1042,29 @@ _zsh_highlight_main_highlighter_highlight_list()
       highlight_glob=true
       saw_assignment=false
       next_word=':start::start_of_pipeline:' # only left brace is allowed, apparently
+    elif ! (( in_redirection)) && [[ $this_word == *':func_name:'* ]]; then
+      # «function NAME… [()] { … }» or «function { … } ARG…»
+      if [[ $arg == $'\x7b' ]]; then
+        style=reserved-word
+        if [[ $this_word == *':func_named:'* ]]; then
+          braces_stack='Y'"$braces_stack"
+        else
+          braces_stack='F'"$braces_stack"
+        fi
+        next_word=':start::start_of_pipeline:'
+      elif [[ $arg == $'\x7d' ]]; then
+        _zsh_highlight_main__close_brace
+      elif [[ $arg == '()' ]]; then
+        style=reserved-word
+        next_word=':start::start_of_pipeline:'
+        if [[ $this_word != *':func_named:'* ]]; then
+          next_word+=':func_anon:'
+        fi
+      else
+        _zsh_highlight_main_highlighter_highlight_argument 1
+        next_word=':regular::func_name::func_named:'
+        continue
+      fi
     elif ! (( in_redirection)) && [[ $this_word == *':start:'* ]]; then # $arg is the command word
       if [[ $this_word == *':after_cond:'* ]] && [[ $arg != ($'\x7b'|then|do) ]]; then
         # The short body of «if [[ … ]] cmd» or «while (( … )) cmd».  It needs
@@ -1082,6 +1124,8 @@ _zsh_highlight_main_highlighter_highlight_list()
                               braces_stack='E'"$braces_stack"
                             elif [[ $this_word == *':anon_fn:'* ]]; then
                               braces_stack='A'"$braces_stack"
+                            elif [[ $this_word == *':func_anon:'* ]]; then
+                              braces_stack='F'"$braces_stack"
                             elif [[ $this_word == *':loop_body:'* ]]; then
                               braces_stack='L'"$braces_stack"
                             else
@@ -1141,6 +1185,9 @@ _zsh_highlight_main_highlighter_highlight_list()
                           ('end')
                             _zsh_highlight_main__stack_pop '$' reserved-word &&
                               _zsh_highlight_main__compound_end 0
+                            ;;
+                          ('function')
+                            next_word=':regular::func_name:'
                             ;;
                           ('repeat')
                             # skip the repeat-count word
