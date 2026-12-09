@@ -303,6 +303,47 @@ _zsh_highlight_main__stack_pop() {
   fi
 }
 
+# Set $next_word for the word after a delimited command: «[[ … ]]», «(( … ))»,
+# «( … )» or «{ … }».
+#
+# If that command ends the condition of an 'if', 'elif', 'while' or 'until',
+# the next word may start the body of that construct.
+_zsh_highlight_main__compound_end() {
+  if [[ $braces_stack[1] == [:W] ]]; then
+    next_word=':start::start_of_pipeline::regular::after_cond:'
+  else
+    next_word=':regular:'
+  fi
+}
+
+# Handle a '}' that closes a brace group.  Set $style and $next_word.
+_zsh_highlight_main__close_brace() {
+  case $braces_stack[1] in
+    (Y)
+      braces_stack=${braces_stack:1}
+      style=reserved-word
+      _zsh_highlight_main__compound_end
+      next_word+=':always:'
+      ;;
+    (I)
+      # The body of «if [[ … ]] { … }»: the 'if' continues with 'elif', 'else'
+      # or 'fi', or ends at the next newline or semicolon.
+      braces_stack=${braces_stack:1}
+      style=reserved-word
+      next_word=':start::if_brace_end:'
+      ;;
+    (E)
+      # The body of 'else' in that syntax ends the 'if'.
+      braces_stack=${braces_stack:2}
+      style=reserved-word
+      next_word=':regular:'
+      ;;
+    (*)
+      style=unknown-token
+      ;;
+  esac
+}
+
 # Main syntax highlighting function.
 _zsh_highlight_highlighter_main_paint()
 {
@@ -531,6 +572,9 @@ _zsh_highlight_main_highlighter_highlight_list()
   # "$" for 'end' (matches 'foreach' always; also used with cshjunkiequotes in repeat/while)
   # "?" for 'if'/'fi'; also checked by 'elif'/'else'
   # ":" for 'then'
+  # "W" for the condition of 'while'/'until', until 'do' or the start of the body
+  # "I" for the body of 'if'/'elif' in the «if [[ … ]] { … }» syntax
+  # "E" for the body of 'else' in that syntax
   local braces_stack=$2
 
   # State machine
@@ -550,6 +594,17 @@ _zsh_highlight_main_highlighter_highlight_list()
   # - :regular:    "Not a command word", and command delimiters are permitted.
   #                Mainly used to detect premature termination of commands.
   # - :always:     The word 'always' in the «{ foo } always { bar }» syntax.
+  # - :after_cond: The word after the condition of 'if', 'elif', 'while' or
+  #                'until', when that condition ends with a delimited command
+  #                («[[ … ]]», «(( … ))», «( … )» or «{ … }»).  That word may
+  #                start the body: 'then', 'do', '{' or, under SHORT_LOOPS,
+  #                any command.  See "ALTERNATE FORMS FOR COMPLEX COMMANDS"
+  #                in zshmisc(1).
+  # - :if_brace_end: The word after the '}' that closes the body of
+  #                «if [[ … ]] { … }».  Only 'elif', 'else', 'fi', or a
+  #                newline or a semicolon (which ends the 'if') may follow.
+  # - :else_brace: The word after 'else' in that syntax.  If it is '{', it
+  #                starts the else body, which ends the 'if'.
   #
   # When the kind of a word is not yet known, $this_word / $next_word may contain
   # multiple states.  For example, after "sudo -i", the next word may be either
@@ -747,6 +802,10 @@ _zsh_highlight_main_highlighter_highlight_list()
       if (( in_redirection == 1 )); then
         # Two consecutive redirection operators is an error.
         _zsh_highlight_main_add_region_highlight $start_pos $end_pos unknown-token
+      elif [[ $this_word == *':if_brace_end:'* ]]; then
+        # «if [[ … ]] { … } > file» is a parse error.
+        in_redirection=2
+        _zsh_highlight_main_add_region_highlight $start_pos $end_pos unknown-token
       else
         in_redirection=2
         _zsh_highlight_main_add_region_highlight $start_pos $end_pos redirection
@@ -856,6 +915,13 @@ _zsh_highlight_main_highlighter_highlight_list()
       if _zsh_highlight_main__stack_pop T || _zsh_highlight_main__stack_pop Q; then
         # Missing closing square bracket(s)
         style=unknown-token
+      elif [[ $this_word == *':if_brace_end:'* ]]; then
+        if [[ $arg == (';'|$'\n') ]]; then
+          # This ends the «if [[ … ]] { … }»; no 'fi' follows.
+          _zsh_highlight_main__stack_pop '?' commandseparator
+        else
+          style=unknown-token
+        fi
       elif $in_array_assignment; then
         case $arg in
           # Literal newlines are just fine.
@@ -916,7 +982,24 @@ _zsh_highlight_main_highlighter_highlight_list()
       saw_assignment=false
       next_word=':start::start_of_pipeline:' # only left brace is allowed, apparently
     elif ! (( in_redirection)) && [[ $this_word == *':start:'* ]]; then # $arg is the command word
-      if (( ${+precommand_options[$arg]} )) && _zsh_highlight_main__is_runnable $arg; then
+      if [[ $this_word == *':after_cond:'* ]] && [[ $arg != ($'\x7b'|then|do) ]]; then
+        # The short body of «if [[ … ]] cmd» or «while (( … )) cmd».  It needs
+        # no 'fi' or 'done'.
+        if [[ $braces_stack[1] == ':' ]]; then
+          braces_stack=${braces_stack:2}
+        else
+          braces_stack=${braces_stack:1}
+        fi
+      fi
+      if [[ $this_word == *':if_brace_end:'* ]] && [[ $arg != (elif|else|fi) ]]; then
+        # Only 'elif', 'else', 'fi', a newline or a semicolon may follow
+        # «if [[ … ]] { … }».
+        style=unknown-token
+      elif [[ $this_word == *':after_cond:'* ]] && [[ $arg != ($'\x7b'|then|do) ]] &&
+           [[ $zsyh_user_options[shortloops] != on ]]; then
+        # Without SHORT_LOOPS, the body must be «{ … }» or «do … done».
+        style=unknown-token
+      elif (( ${+precommand_options[$arg]} )) && _zsh_highlight_main__is_runnable $arg; then
         style=precommand
         () {
           set -- "${(@s.:.)precommand_options[$arg]}"
@@ -942,19 +1025,32 @@ _zsh_highlight_main_highlighter_highlight_list()
                             next_word+=':start:'
                             ;;
                           ($'\x7b')
-                            braces_stack='Y'"$braces_stack"
+                            if [[ $this_word == *':after_cond:'* && $braces_stack[1] == ':' ]]; then
+                              # The body of «if [[ … ]] { … }»
+                              braces_stack='I'"${braces_stack:1}"
+                            elif [[ $this_word == *':after_cond:'* && $braces_stack[1] == 'W' ]]; then
+                              # The body of «while [[ … ]] { … }»
+                              braces_stack='Y'"${braces_stack:1}"
+                            elif [[ $this_word == *':else_brace:'* ]]; then
+                              braces_stack='E'"$braces_stack"
+                            else
+                              braces_stack='Y'"$braces_stack"
+                            fi
                             ;;
                           ($'\x7d')
                             # We're at command word, so no need to check $right_brace_is_recognised_everywhere
-                            _zsh_highlight_main__stack_pop 'Y' reserved-word
-                            if [[ $style == reserved-word ]]; then
-                              next_word+=':always:'
-                            fi
+                            _zsh_highlight_main__close_brace
                             ;;
                           ($'\x5b\x5b')
                             braces_stack='T'"$braces_stack"
                             ;;
+                          (while|until)
+                            braces_stack='W'"$braces_stack"
+                            ;;
                           ('do')
+                            if [[ $braces_stack[1] == 'W' ]]; then
+                              braces_stack=${braces_stack:1}
+                            fi
                             braces_stack='D'"$braces_stack"
                             ;;
                           ('done')
@@ -1077,6 +1173,7 @@ _zsh_highlight_main_highlighter_highlight_list()
                           if [[ $arg[-2,-1] == '))' ]]; then
                             _zsh_highlight_main_add_region_highlight $((end_pos - 2)) $end_pos reserved-word
                           fi
+                          _zsh_highlight_main__compound_end
                           continue
                         elif (( ! in_param )) &&
                              [[ $arg == '()' ]]; then
@@ -1096,7 +1193,8 @@ _zsh_highlight_main_highlighter_highlight_list()
                             reply=($list_highlights)
                             return 0
                           fi
-                          _zsh_highlight_main__stack_pop 'R' reserved-word
+                          _zsh_highlight_main__stack_pop 'R' reserved-word &&
+                            _zsh_highlight_main__compound_end
                         else
                           if _zsh_highlight_main_highlighter_check_path $arg 1; then
                             style=$REPLY
@@ -1112,6 +1210,10 @@ _zsh_highlight_main_highlighter_highlight_list()
       fi
       if [[ -n ${(M)ZSH_HIGHLIGHT_TOKENS_CONTROL_FLOW:#"$arg"} ]]; then
         next_word=':start::start_of_pipeline:'
+      fi
+      if [[ $arg == else && $style == reserved-word && $this_word == *':if_brace_end:'* ]]; then
+        # «if [[ … ]] { … } else { … }»
+        next_word+=':else_brace:'
       fi
     elif _zsh_highlight_main__is_global_alias "$arg"; then # $arg is a global alias that isn't in command position
       style=global-alias
@@ -1133,7 +1235,8 @@ _zsh_highlight_main_highlighter_highlight_list()
                       reply=($list_highlights)
                       return 0
                     fi
-                    _zsh_highlight_main__stack_pop 'R' reserved-word
+                    _zsh_highlight_main__stack_pop 'R' reserved-word &&
+                      _zsh_highlight_main__compound_end
                   fi
                   ;;
         ($'\x28\x29')
@@ -1157,15 +1260,12 @@ _zsh_highlight_main_highlighter_highlight_list()
                     if (( in_redirection )) || $in_array_assignment; then
                       style=unknown-token
                     else
-                      _zsh_highlight_main__stack_pop 'Y' reserved-word
-                      if [[ $style == reserved-word ]]; then
-                        next_word+=':always:'
-                      fi
+                      _zsh_highlight_main__close_brace
                     fi
                   elif [[ $arg[0,1] = $histchars[0,1] ]] && (( $#arg[0,2] == 2 )); then
                     style=history-expansion
                   elif [[ $arg == $'\x5d\x5d' ]] && _zsh_highlight_main__stack_pop 'T' reserved-word; then
-                    :
+                    _zsh_highlight_main__compound_end
                   elif [[ $arg == $'\x5d' ]] && _zsh_highlight_main__stack_pop 'Q' builtin; then
                     :
                   elif [[ $arg == (==|=~) && $braces_stack[1] == 'T' ]]; then
