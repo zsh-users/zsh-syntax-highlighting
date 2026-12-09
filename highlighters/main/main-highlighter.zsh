@@ -1168,6 +1168,13 @@ _zsh_highlight_main_highlighter_highlight_list()
                     :
                   elif [[ $arg == $'\x5d' ]] && _zsh_highlight_main__stack_pop 'Q' builtin; then
                     :
+                  elif [[ $arg == (==|=~) && $braces_stack[1] == 'T' ]]; then
+                    # '==' or '=~' in «[[ … ]]».  As an operator, it does not
+                    # undergo EQUALS expansion, unlike the arguments of «[ … ]».
+                    # As an operand, as in «[[ == == $x ]]», it does, but we have
+                    # no expression parser to tell the two apart, so we treat
+                    # both as operators.  At worst, that misses an error.
+                    style=default
                   else
                     _zsh_highlight_main_highlighter_highlight_argument 1 $(( 1 != in_redirection ))
                     continue
