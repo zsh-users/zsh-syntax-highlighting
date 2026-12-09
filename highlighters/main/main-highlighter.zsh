@@ -1009,7 +1009,13 @@ _zsh_highlight_main_highlighter_highlight_list()
                             fi
                             ;;
                         esac
-                        if $saw_assignment && [[ $style != unknown-token ]]; then
+                        if $saw_assignment && [[ $style != unknown-token ]] &&
+                           [[ $arg == ('!'|$'\x5b\x5b'|$'\x7b'|case|coproc|for|foreach|function|if|repeat|select|time|until|while) ]]; then
+                          # A reserved word that starts a command is an error after
+                          # an assignment («x=1 if»).  Others are not: one that ends
+                          # the enclosing construct («{ x=1 }»), 'nocorrect', and
+                          # 'typeset' and the like (reserved words since zsh 5.1).
+                          # So list the errors, and don't flag words a later zsh adds.
                           style=unknown-token
                         fi
                         ;;
