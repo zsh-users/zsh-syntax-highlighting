@@ -34,7 +34,7 @@ BUFFER='< nosuchfile cat; < exists cat; < blacklisted/x cat'
 
 expected_region_highlight=(
   '1 1 redirection' # <
-  '3 12 unknown-token "issue #645"' # nosuchfile
+  '3 12 unknown-token' # nosuchfile
   '14 16 command' # cat
   '17 17 commandseparator' # ;
   '19 19 redirection' # <

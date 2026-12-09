@@ -33,9 +33,9 @@ BUFFER=$': <foo 9<foo <>foo 9<>foo >foo 9>foo >|foo >\!foo >>foo >>|foo >>\!foo 
 expected_region_highlight=(
   '1 1 builtin' # :
   '3 3 redirection' # <
-  '4 6 default' # foo
+  '4 6 unknown-token' # foo
   '8 9 redirection' # 9<
-  '10 12 default' # foo
+  '10 12 unknown-token' # foo
   '14 15 redirection' # <>
   '16 18 default' # foo
   '20 22 redirection' # 9<>
