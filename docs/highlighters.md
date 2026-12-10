@@ -74,13 +74,14 @@ To create your own `acme` highlighter:
     `highlighters/acme/acme-highlighter.zsh`.
 
 * Implement the `_zsh_highlight_highlighter_acme_predicate` function.
-  This function must return 0 when the highlighter needs to be called and
-  non-zero otherwise, for example:
+  Return 0 to call the paint function and replace the cached highlights.
+  A non-zero status reuses the previous highlights from this highlighter.
+  To clear them, repaint without adding any regions.
 
     ```zsh
     _zsh_highlight_highlighter_acme_predicate() {
-      # Call this highlighter in SVN working copies
-      [[ -d .svn ]]
+      # Recheck the working directory on each redraw.
+      return 0
     }
     ```
 
@@ -96,7 +97,8 @@ To create your own `acme` highlighter:
     : ${ZSH_HIGHLIGHT_STYLES[acme:aurora]:=fg=green}
 
     _zsh_highlight_highlighter_acme_paint() {
-      # Colorize the whole buffer with the 'aurora' style
+      # Colorize the buffer in SVN working copies.
+      [[ -d .svn ]] || return 0
       _zsh_highlight_add_highlight 0 $#BUFFER acme:aurora
     }
     ```
@@ -123,7 +125,7 @@ To create your own `acme` highlighter:
         These names are still supported for backwards compatibility;
         however, support for them will be removed in a future major or minor release (v0.x.0 or v1.0.0).
 
-* Activate your highlighter in `~/.zshrc`:
+* Activate your highlighter in `~/.zshrc` after sourcing zsh-syntax-highlighting:
 
     ```zsh
     ZSH_HIGHLIGHT_HIGHLIGHTERS+=(acme)
