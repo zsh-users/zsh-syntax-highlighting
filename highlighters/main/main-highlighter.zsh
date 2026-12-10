@@ -1202,7 +1202,8 @@ _zsh_highlight_main_highlighter_highlight_path_separators()
 
 # Check if $1 is a path.
 # If yes, return 0 and in $REPLY the style to use.
-# Else, return non-zero (and the contents of $REPLY is undefined).
+# Else, return non-zero (and the contents of $REPLY is undefined): 2 if $1 is
+# in ZSH_HIGHLIGHT_DIRS_BLACKLIST, 1 otherwise.
 #
 # $2 should be non-zero iff we're in command position.
 _zsh_highlight_main_highlighter_check_path()
@@ -1242,7 +1243,7 @@ _zsh_highlight_main_highlighter_check_path()
 
   local candidate_new_tmp_path
   while [[ $tmp_path != / ]]; do
-    [[ -n ${(M)ZSH_HIGHLIGHT_DIRS_BLACKLIST:#$tmp_path} ]] && return 1
+    [[ -n ${(M)ZSH_HIGHLIGHT_DIRS_BLACKLIST:#$tmp_path} ]] && return 2
     candidate_new_tmp_path=${tmp_path:h}
     if [[ $candidate_new_tmp_path == $tmp_path ]]; then
       break
@@ -1455,6 +1456,11 @@ _zsh_highlight_main_highlighter_highlight_argument()
       base_style=$REPLY
       _zsh_highlight_main_highlighter_highlight_path_separators $base_style
       highlights+=($reply)
+    elif (( $? == 1 && in_redirection && ! in_param )) && [[ $last_arg == (<0->|)'<' ]] &&
+         [[ $arg[$1,-1] != *[\`\<\>\(\{\*\?\[]* ]]; then
+      # Input redirection from a file that doesn't exist (issue #645).  Skip
+      # words that may expand to something else, e.g. `cmd`, <(cmd), {a,b}, or globs.
+      base_style=unknown-token
     fi
   fi
 

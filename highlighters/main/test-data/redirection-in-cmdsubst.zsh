@@ -36,6 +36,6 @@ expected_region_highlight=(
   '3 9 command-substitution-unquoted' # $(<foo)
   '3 4 command-substitution-delimiter-unquoted' # $(
   '5 5 redirection' # <
-  '6 8 default' # foo
+  '6 8 unknown-token' # foo
   '9 9 command-substitution-delimiter-unquoted' # )
 )

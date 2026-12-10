@@ -37,6 +37,6 @@ expected_region_highlight=(
   '11 15 default' # x<->y
   '12 14 globbing' # <->
   '17 17 redirection' # <
-  '18 23 default' # foo2-3 (the filename)
+  '18 23 unknown-token' # foo2-3 (the filename)
   '24 24 redirection' # >
 )
