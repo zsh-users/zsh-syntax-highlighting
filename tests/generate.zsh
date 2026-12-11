@@ -62,7 +62,11 @@ year="`LC_ALL=C date +%Y`"
 if ! { read -q "?Set copyright year to $year? " } always { echo "" }; then
   year="YYYY"
 fi
-<$0 sed -n -e '1,/^$/p' | sed -e "s/2[0-9][0-9][0-9]/${year}/" > $fname
+print -rl -- \
+  "# Copyright © $year zsh-syntax-highlighting contributors. All rights reserved." \
+  '# See the file "COPYING.md" for details.' \
+  '# SPDX-License-Identifier: BSD-3-Clause' \
+  '' > $fname
 # Assumes stdout is line-buffered
 git add -- $fname
 exec > >(tee -a $fname)
