@@ -51,7 +51,7 @@ expected_region_highlight=(
 Testing the `pattern` and `regexp` highlighters
 -----------------------------------------------
 
-Because the `pattern` and `regexp` highlighters modifies `region_highlight`
+Because the `pattern` and `regexp` highlighters modify `region_highlight`
 directly instead of using `_zsh_highlight_add_highlight`, the test harness
 cannot get the `ZSH_HIGHLIGHT_STYLES` keys.  Therefore, when writing tests, use
 the style itself as third word (cf. the

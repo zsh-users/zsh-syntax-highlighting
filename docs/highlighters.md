@@ -26,7 +26,7 @@ Highlighter-independent settings
 By default, all command lines are highlighted.  However, it is possible to
 prevent command lines longer than a fixed number of characters from being
 highlighted by setting the variable `${ZSH_HIGHLIGHT_MAXLENGTH}` to the maximum
-length (in characters) of command lines to be highlighter.  This is useful when
+length (in characters) of command lines to be highlighted.  This is useful when
 editing very long command lines (for example, with the [`fned`][fned] utility
 function).  Example:
 
@@ -40,7 +40,7 @@ ZSH_HIGHLIGHT_MAXLENGTH=512
 How to activate highlighters
 ----------------------------
 
-To activate an highlighter, add it to the `ZSH_HIGHLIGHT_HIGHLIGHTERS` array.
+To activate a highlighter, add it to the `ZSH_HIGHLIGHT_HIGHLIGHTERS` array.
 By default `ZSH_HIGHLIGHT_HIGHLIGHTERS` is `(main)`. For example to activate
 `brackets`, `pattern`, and `cursor` highlighters, in `~/.zshrc` do:
 
