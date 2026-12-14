@@ -681,6 +681,26 @@ _zsh_highlight_main_highlighter_highlight_list()
   #                newline or a semicolon (which ends the 'if') may follow.
   # - :else_brace: The word after 'else' in that syntax.  If it is '{', it
   #                starts the else body, which ends the 'if'.
+  #    Note:       :after_cond:, :if_brace_end: and :else_brace: follow what
+  #                zsh's parser accepts (par_if() and par_while() in
+  #                Src/parse.c; checked with zsh 4.3.11 to 5.9), which is not
+  #                quite what zshmisc(1) documents:
+  #                - zsh accepts these, and so do we, but the manual doesn't
+  #                  list them: «if [[ … ]] then …», «while [[ … ]] do …»,
+  #                  «if [[ … ]] { … } fi», both kinds of body in one 'if'
+  #                  («if [[ … ]] { … } elif [[ … ]] then …; fi»,
+  #                  «if [[ … ]] { … } else …; fi»), and «else ; { … }».
+  #                - The short body of 'while' and 'until' isn't in the
+  #                  manual either, and only parses since zsh 5.6.  We accept
+  #                  it with any version.
+  #                - The manual lets a redirection follow any complex command,
+  #                  but after the '}' of «if [[ … ]] { … }» the parser takes
+  #                  only 'elif', 'else', 'fi', a newline or a semicolon (and
+  #                  'if', which it reads as 'elif').  We highlight anything
+  #                  else there, such as '>', '|', '&&', '&' or ')', and that
+  #                  'if', as errors.
+  #                They were raised on zsh-workers:
+  #                <https://zsh.org/workers/55356>.
   # - :after_compound: The word after a complete compound command such as
   #                «[[ … ]]», «( … )», «{ … }» or «if … fi».  Only a command
   #                separator, a redirection, '}' or ')' may follow.
