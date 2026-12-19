@@ -47,8 +47,13 @@ _zsh_highlight_highlighter_brackets_predicate()
 _zsh_highlight_highlighter_brackets_paint()
 {
   local char style
-  local -i bracket_color_size=${#ZSH_HIGHLIGHT_STYLES[(I)bracket-level-*]} buflen=${#BUFFER} level=0 matchingpos pos
+  local -i bracket_color_size=0 buflen=${#BUFFER} level=0 matchingpos pos color_level
   local -A levelpos lastoflevel matching
+
+  # Only consecutive styles starting at level 1 participate in cycling.
+  while (( ${+ZSH_HIGHLIGHT_STYLES[bracket-level-$(( bracket_color_size + 1 ))]} )); do
+    (( ++bracket_color_size ))
+  done
 
   # Find all brackets and remember which one is matching
   pos=0
@@ -77,8 +82,17 @@ _zsh_highlight_highlighter_brackets_paint()
   # Now highlight all found brackets
   for pos in ${(k)levelpos}; do
     if (( $+matching[$pos] )); then
-      if (( bracket_color_size )); then
-        _zsh_highlight_add_highlight $((pos - 1)) $pos bracket-level-$(( (levelpos[$pos] - 1) % bracket_color_size + 1 ))
+      color_level=$levelpos[$pos]
+      if (( ! ${+ZSH_HIGHLIGHT_STYLES[bracket-level-$color_level]} )); then
+        (( bracket_color_size )) || continue
+        color_level=$(( (color_level - 1) % bracket_color_size + 1 ))
+      fi
+      style=bracket-level-$color_level
+      if (( color_level > bracket_color_size )) && [[ -z $ZSH_HIGHLIGHT_STYLES[$style] ]]; then
+        # An empty sparse override still needs a style token to keep its memo.
+        region_highlight+=("$((pos - 1)) $pos none, memo=zsh-syntax-highlighting")
+      else
+        _zsh_highlight_add_highlight $((pos - 1)) $pos $style
       fi
     else
       _zsh_highlight_add_highlight $((pos - 1)) $pos bracket-error
