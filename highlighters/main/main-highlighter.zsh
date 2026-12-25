@@ -463,9 +463,11 @@ _zsh_highlight_main_highlighter__try_expand_parameter()
       else
         parameter_name=${arg:1}
       fi
-      if [[ $res == none ]] && 
+      # Reading some special parameters (e.g., RANDOM) has side effects.
+      # NULLCMD and READNULLCMD are simple command names and safe to read.
+      if [[ $res == none ]] &&
          [[ ${parameter_name} =~ ^${~parameter_name_pattern}$ ]] &&
-         [[ ${(tP)MATCH} != *special* ]]
+         [[ ${(tP)MATCH} != *special* || $MATCH == NULLCMD || $MATCH == READNULLCMD ]]
       then
         # Set $arg and update $res.
         case ${(tP)MATCH} in
