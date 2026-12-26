@@ -283,8 +283,13 @@ integer something_failed=0
 ZSH_HIGHLIGHT_STYLES=()
 local data_file
 for data_file in $root/highlighters/$1/test-data/*.zsh; do
-  run_test "$data_file" | tee >($results_filter | $root/tests/tap-colorizer.zsh) | grep -v '^not ok.*# TODO' | grep -Eq '^not ok|^ok.*# TODO' && (( something_failed=1 ))
-  (( $pipestatus[1] )) && exit 2
+  # Attach the >(...) to the braces, not to tee(1): zsh doesn't wait for a
+  # process substitution in an external command's arguments, so the last lines
+  # of output could be printed after we exit, or not at all.
+  {
+    run_test "$data_file" | tee /dev/fd/3 | grep -v '^not ok.*# TODO' | grep -Eq '^not ok|^ok.*# TODO' && (( something_failed=1 ))
+    (( $pipestatus[1] )) && exit 2
+  } 3> >($results_filter | $root/tests/tap-colorizer.zsh)
 done
 
 exit $something_failed
