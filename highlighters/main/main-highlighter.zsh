@@ -1295,7 +1295,7 @@ _zsh_highlight_main_highlighter_check_path()
         # We include directories even when autocd is enabled, because those
         # directories might contain executable files: e.g., BUFFER="/bi" en route
         # to typing "/bin/sh".
-        tmp=( ${expanded_path}*(N-*Y1) ${expanded_path}*(N-/Y1) )
+        tmp=( ${expanded_path}*(N-*,N-/Y1) )
       else
         tmp=( ${expanded_path}*(NY1) )
       fi
