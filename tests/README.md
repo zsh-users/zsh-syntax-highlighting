@@ -3,6 +3,9 @@ zsh-syntax-highlighting / tests
 
 Utility scripts for testing zsh-syntax-highlighting highlighters.
 
+When running the tests by hand, use `zsh -f` from the repository root to
+skip user startup files.
+
 The tests harness expects the highlighter directory to contain a `test-data`
 directory with test data files.
 See the [main highlighter](../highlighters/main/test-data) for examples.
@@ -90,7 +93,7 @@ Highlighting test
 the highlighting. Usage:
 
 ```zsh
-zsh test-highlighting.zsh <HIGHLIGHTER NAME>
+zsh -f tests/test-highlighting.zsh <HIGHLIGHTER NAME>
 ```
 
 All tests may be run with
@@ -114,7 +117,7 @@ Performance test
 highlighting. Usage:
 
 ```zsh
-zsh test-perfs.zsh <HIGHLIGHTER NAME>
+zsh -f tests/test-perfs.zsh <HIGHLIGHTER NAME>
 ```
 
 All tests may be run with

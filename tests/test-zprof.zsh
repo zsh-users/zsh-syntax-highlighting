@@ -28,6 +28,11 @@
 # vim: ft=zsh sw=2 ts=2 et
 # -------------------------------------------------------------------------------------------------
 
+if [[ -o rcs ]]; then
+  echo >&2 'Bail out! Run this test with zsh -f.'
+  return 2
+fi
+
 # Load the main script.
 typeset -a region_highlight
 . ${0:h:h}/zsh-syntax-highlighting.zsh
