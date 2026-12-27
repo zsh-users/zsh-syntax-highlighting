@@ -3,6 +3,7 @@ zsh-syntax-highlighting / highlighters / pattern
 
 This is the `pattern` highlighter, that highlights user-defined patterns.
 
+
 ### How to tweak it
 
 To use this highlighter, associate patterns with styles in the
@@ -16,5 +17,6 @@ typeset -A ZSH_HIGHLIGHT_PATTERNS
 ZSH_HIGHLIGHT_PATTERNS+=('rm -rf *' 'fg=white,bold,bg=red')
 ```
 
-For style configuration syntax, see [Highlighter-independent settings](https://github.com/zsh-users/zsh-syntax-highlighting/blob/master/docs/highlighters.md#highlighter-independent-settings).
+The syntax for values is described in [How to tweak highlighters][tweak].
 
+[tweak]: ../highlighters.md#how-to-tweak-highlighters

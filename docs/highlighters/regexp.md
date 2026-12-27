@@ -51,11 +51,12 @@ Note, however, that PCRE and POSIX ERE have a large common subset:
 for instance, the regular expressions `[abc]`, `a*`, and `(a|b)` have the same
 meaning in both flavours.
 
-For style configuration syntax, see [Highlighter-independent settings](https://github.com/zsh-users/zsh-syntax-highlighting/blob/master/docs/highlighters.md#highlighter-independent-settings).
+The syntax for values is described in [How to tweak highlighters][tweak].
 
 See also: [regular expressions tutorial][perlretut], zsh regexp operator `=~`
 in [the `zshmisc(1)` manual page][zshmisc-Conditional-Expressions]
 
+[tweak]: ../highlighters.md#how-to-tweak-highlighters
 [perlretut]: https://perldoc.perl.org/perlretut
 [zshmisc-Conditional-Expressions]: https://zsh.sourceforge.io/Doc/Release/Conditional-Expressions.html#Conditional-Expressions
 [MAN_ZSH_REGEX]: https://zsh.sourceforge.io/Doc/Release/Zsh-Modules.html#The-zsh_002fregex-Module
