@@ -80,8 +80,8 @@ To create your own `acme` highlighter:
 
     ```zsh
     _zsh_highlight_highlighter_acme_predicate() {
-      # Recheck the working directory on each redraw.
-      return 0
+      # Repaint when the command line has changed
+      _zsh_highlight_buffer_modified
     }
     ```
 
