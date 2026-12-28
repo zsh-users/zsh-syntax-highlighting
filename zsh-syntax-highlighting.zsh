@@ -165,10 +165,15 @@ _zsh_highlight()
     region_highlight[-1]=()
   }
 
-  # Do not highlight if there are pending inputs (copy/paste).
-  # Placed before the region_highlight reset to preserve existing highlights.
-  (( KEYS_QUEUED_COUNT > 0 )) && return $ret
-  (( PENDING > 0 )) && return $ret
+  # If more input is pending and only the cursor has moved, keep the highlighting as it is.  For example,
+  # some terminals send many arrow keys at once to move the cursor to where the user clicked.
+  #
+  # Don't do that in zle-line-finish, since that has to remove the cursor and path_prefix highlighting.
+  if (( ${KEYS_QUEUED_COUNT:-0} > 0 || ${PENDING:-0} > 0 )) &&
+     [[ $WIDGET != zle-line-finish ]] && ! _zsh_highlight_buffer_modified
+  then
+    return $ret
+  fi
 
   # Reset region_highlight to build it from scratch
   if (( zsh_highlight__memo_feature )); then
@@ -214,6 +219,10 @@ _zsh_highlight()
   # Do not highlight if there are more than 300 chars in the buffer. It's most
   # likely a pasted command or a huge list of files in that case..
   [[ -n ${ZSH_HIGHLIGHT_MAXLENGTH:-} ]] && [[ $#BUFFER -gt $ZSH_HIGHLIGHT_MAXLENGTH ]] && return $ret
+
+  # Do not highlight if there are pending inputs (copy/paste).
+  (( KEYS_QUEUED_COUNT > 0 )) && return $ret
+  (( PENDING > 0 )) && return $ret
 
   {
     local cache_place
