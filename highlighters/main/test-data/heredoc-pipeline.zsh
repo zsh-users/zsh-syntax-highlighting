@@ -2,7 +2,8 @@
 # See the file "COPYING.md" for details.
 # SPDX-License-Identifier: BSD-3-Clause
 
-BUFFER=$'cat <<EOF |\n  sed s/x/y/\nhello\nEOF'
+# The body starts on the next line, also after a trailing '|'.
+BUFFER=$'cat <<EOF |\nhello\nEOF\n  sed s/x/y/'
 unsorted=1
 
 expected_region_highlight=(
@@ -11,10 +12,10 @@ expected_region_highlight=(
   '7 9 default'                    # EOF
   '11 11 commandseparator'         # pipe
   '12 12 commandseparator'         # newline
-  '15 17 command'                  # sed
-  '19 24 default'                  # s/x/y/
-  '25 25 commandseparator'         # newline
-  '26 30 here-document'            # hello
-  '31 31 commandseparator'         # newline
-  '32 34 here-document-delimiter'  # EOF
+  '13 17 here-document'            # hello
+  '18 18 commandseparator'         # newline
+  '19 21 here-document-delimiter'  # EOF
+  '22 22 commandseparator'         # newline
+  '25 27 command'                  # sed
+  '29 34 default'                  # s/x/y/
 )

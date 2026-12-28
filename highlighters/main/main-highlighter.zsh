@@ -506,9 +506,9 @@ _zsh_highlight_main_highlighter__try_expand_parameter()
 _zsh_highlight_main_highlighter__mask_here_documents()
 {
   local input=$1 output='' rest=$1 line masked_line token delimiter unquoted_delimiter
-  local quoted style candidate header_buffer='' quote_state='' ch prev
-  local -a tokens line_tokens delimiters strip_tabs styles pending_delimiters pending_strip_tabs pending_styles
-  integer line_start=0 line_length has_newline i trailing_backslashes line_continues j escaped
+  local quoted style candidate header_buffer=''
+  local -a tokens delimiters strip_tabs styles pending_delimiters pending_strip_tabs pending_styles
+  integer line_start=0 line_length has_newline i
 
   while [[ -n $rest ]]; do
     if [[ $rest == *$'\n'* ]]; then
@@ -541,79 +541,35 @@ _zsh_highlight_main_highlighter__mask_here_documents()
       header_buffer+=$line
       (( has_newline )) && header_buffer+=$'\n'
 
-      # Track quotes across physical lines.  Tokenizing each line separately
-      # would mistake << inside a multiline string for a redirection.
-      escaped=0
-      prev=''
-      for (( j = 1; j <= line_length; ++j )); do
-        ch=$line[j]
-        if (( escaped )); then
-          escaped=0
-          prev=$ch
-          continue
-        fi
-        case $quote_state in
-          (single) [[ $ch == "'" ]] && quote_state='' ;;
-          (ansi)   [[ $ch == $'\\' ]] && escaped=1 || { [[ $ch == "'" ]] && quote_state=''; } ;;
-          (double) [[ $ch == $'\\' ]] && escaped=1 || { [[ $ch == '"' ]] && quote_state=''; } ;;
-          (backtick) [[ $ch == $'\\' ]] && escaped=1 || { [[ $ch == '`' ]] && quote_state=''; } ;;
-          (*)
-            if [[ $zsyh_user_options[interactivecomments] == on && $ch == '#' &&
-                  ( j == 1 || $prev == [[:space:]\;\|\&\(\)] ) ]]; then
-              break
-            elif [[ $ch == "'" ]]; then
-              [[ $prev == '$' ]] && quote_state=ansi || quote_state=single
-            elif [[ $ch == '"' ]]; then
-              quote_state=double
-            elif [[ $ch == '`' ]]; then
-              quote_state=backtick
-            elif [[ $ch == $'\\' ]]; then
-              escaped=1
-            fi
-            ;;
-        esac
-        prev=$ch
-      done
-
-      # Here-document bodies start only after the complete command line.  A
-      # backslash-newline or a trailing pipeline/list operator continues the
-      # command header on the following physical line.
-      [[ -n $quote_state ]] && line_continues=1 || line_continues=0
-      if [[ $line == *$'\\' ]]; then
-        trailing_backslashes=${#${line##*[^\\]}}
-        (( trailing_backslashes % 2 )) && line_continues=1
-      fi
-
       if [[ $zsyh_user_options[interactivecomments] == on ]]; then
-        line_tokens=(${(zZ+c+)line})
         tokens=(${(zZ+c+)header_buffer})
       else
-        line_tokens=(${(z)line})
         tokens=(${(z)header_buffer})
       fi
-      if (( $#line_tokens )); then
-        [[ $line_tokens[-1] == ('|'|'|&'|'||'|'&&') ]] && line_continues=1
-      fi
 
-      if (( ! line_continues )); then
+      # Here-document bodies start at the next newline token, also after a
+      # trailing '|' or '&&'.  ${(z)} returns that token as ';', but not when the
+      # newline is escaped, quoted or inside an unfinished $(...).  The second
+      # condition is for a real ';' before an escaped newline.
+      if [[ $tokens[-1] == ';' && $header_buffer != *\;([[:blank:]]|\\$'\n')#\\$'\n' ]]; then
         pending_delimiters=()
         pending_strip_tabs=()
         pending_styles=()
         for (( i = 1; i < $#tokens; ++i )); do
           token=$tokens[i]
-          if [[ $token =~ '^[0-9]*<<-?$' ]]; then
+          if [[ $token == [0-9]#'<<'(|-) ]]; then
             delimiter=$tokens[i+1]
             unquoted_delimiter=${(Q)delimiter}
             [[ $delimiter != $unquoted_delimiter ]]
             quoted=$?
-            pending_delimiters+=($unquoted_delimiter)
+            pending_delimiters+=("$unquoted_delimiter")
             [[ $token == *'<<-' ]] && pending_strip_tabs+=(1) || pending_strip_tabs+=(0)
             (( quoted == 0 )) && pending_styles+=(here-document-quoted) || pending_styles+=(here-document)
             (( ++i ))
           fi
         done
         if (( $#pending_delimiters )); then
-          delimiters+=($pending_delimiters)
+          delimiters+=("${(@)pending_delimiters}")
           strip_tabs+=($pending_strip_tabs)
           styles+=($pending_styles)
         fi
