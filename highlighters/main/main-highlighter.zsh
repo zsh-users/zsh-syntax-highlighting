@@ -251,7 +251,8 @@ _zsh_highlight_main__type() {
 # never searches $path for a name containing a slash -- so PATH_DIRS must
 # not be honoured while classifying such a word, or e.g. "sudo foo/bar" gets
 # highlighted as a valid command when sudo itself would fail to find it
-# (issue #595).
+# (issue #595).  The precommands that are part of zsh ("command", "exec", ...)
+# do honour it.
 #
 # When PATH_DIRS is actually removed for this call, also bypasses the
 # command-type cache: it's keyed on the command name alone, so a result
@@ -262,10 +263,13 @@ _zsh_highlight_main__type() {
 # classification, defeating the PATH_DIRS removal above entirely.
 _zsh_highlight_main__type_maybe_no_pathdirs() {
   integer no_cache=0
-  if [[ $this_word == *':sudo_opt:'* ]]; then
-    local -a filtered=( ${options_to_set:#PATH_DIRS} )
+  if [[ $this_word == *':sudo_opt:'* && $current_precommand != (-|builtin|command|exec|noglob) ]]; then
+    # In zsh < 5.1, 'local' can't assign to arrays.
+    local -a filtered
+    filtered=( ${options_to_set:#PATH_DIRS} )
     if (( $#filtered != $#options_to_set )); then
-      local -a options_to_set=( $filtered )
+      local -a options_to_set
+      options_to_set=( $filtered )
       no_cache=1
     fi
   fi
@@ -366,6 +370,8 @@ _zsh_highlight_highlighter_main_paint()
   # present, mean the precommand will not be acting as a precommand, i.e., will
   # not be followed by a :start: word.
   local flags_solo
+  # $current_precommand is the precommand that the above three parameters are about.
+  local current_precommand
   # $precommand_options maps precommand name to values of $flags_with_argument,
   # $flags_sans_argument, and flags_solo for that precommand, joined by a
   # colon.  (The value is NOT a getopt(3) spec, although it resembles one.)
@@ -810,7 +816,7 @@ _zsh_highlight_main_highlighter_highlight_list()
           (( in_param = 1 + $#words ))
           args=( $words $args )
           arg=$args[1]
-          _zsh_highlight_main__type "$arg" 0
+          _zsh_highlight_main__type_maybe_no_pathdirs "$arg" 0
           res=$REPLY
         fi
       }
@@ -958,6 +964,7 @@ _zsh_highlight_main_highlighter_highlight_list()
           flags_sans_argument=$2
           flags_solo=$3
         }
+        current_precommand=$arg
         next_word=${next_word//:regular:/}
         next_word+=':sudo_opt:'
         next_word+=':start:'
