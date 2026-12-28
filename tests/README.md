@@ -12,21 +12,28 @@ Tests should set the following variables:
 1.
 Each test should define the string `$BUFFER` that is to be highlighted and the
 array parameter `$expected_region_highlight`.
-The value of that parameter is a list of strings of the form  `"$i $j $style"`.
-or `"$i $j $style $todo"`.
-Each string specifies the highlighting that `$BUFFER[$i,$j]` should have;
-that is, `$i` and `$j` specify a range, 1-indexed, inclusive of both endpoints.
-`$style` is a key of `$ZSH_HIGHLIGHT_STYLES`.
-If `$todo` exists, the test point is marked as TODO (the failure of that test
-point will not fail the test), and `$todo` is used as the explanation.
+Each string in the array gives the first character, last character and
+expected style of one highlight.  Count from 1 and include both endpoints.
+For example, a `main` test with `BUFFER='echo hello'` can set
+`expected_region_highlight=('1 4 builtin' '6 10 default')`.
+The first entry covers `echo` and the second covers `hello`.
+The style is normally a key of `$ZSH_HIGHLIGHT_STYLES`.  See
+[HACKING.md](../HACKING.md) for the `pattern` and `regexp` highlighters.
+An optional fourth field marks that test point as TODO and explains why
+it is expected to fail.  A failure at that point is allowed, but an
+unexpected pass fails the test.  For example, the
+[alias test](../highlighters/main/test-data/alias-precommand-option-argument2.zsh)
+uses `'18 21 command "issue #540"'`.  The inner quotes keep the explanation
+together as one field.
 
 2. 
 If a test sets `$skip_test` to a non-empty string, the test will be skipped
 with the provided string as the reason.
 
 3. 
-If a test sets `$fail_test` to a non-empty string, the test will be skipped
-with the provided string as the reason.
+If a test sets `$fail_test` to a non-empty string, the harness reports a
+setup failure with that string as the reason.  This takes precedence over
+`$skip_test`.
 
 4.
 If a test sets `unsorted=1` the order of highlights in `$expected_region_highlight`
@@ -34,14 +41,14 @@ need not match the order in `$region_highlight`.
 
 5.
 Normally, tests fail if `$expected_region_highlight` and `$region_highlight`
-have different numbers of elements.  To mark this check as expected to fail,
-tests may set `$expected_mismatch` to an explanation string (like `$todo`);
-this is useful when the only difference between actual and expected is that actual
-has some additional, superfluous elements.  This check is skipped if the
-`$todo` component is present in any regular test point.
+have different numbers of elements.  Set `$expected_mismatch` to a non-empty
+explanation to mark this check as TODO, for example when the highlighter
+produces an extra highlight.  If any entry has a fourth field, the harness
+skips the count check unless `$expected_mismatch` is set to a non-empty string.
 
-**Note**: `$region_highlight` uses the same `"$i $j $style"` syntax but
-interprets the indexes differently.
+**Note**: The start and end positions in `$region_highlight` use zero-based
+offsets and exclude the end.  For example, `echo` above spans offsets
+`0 4` in `$region_highlight` and positions `1 4` in `$expected_region_highlight`.
 
 **Note**: Tests are run with `setopt NOUNSET WARN_CREATE_GLOBAL`, so any
 variables the test creates must be declared local.
