@@ -59,9 +59,6 @@
 : ${ZSH_HIGHLIGHT_STYLES[back-dollar-quoted-argument]:=fg=cyan}
 : ${ZSH_HIGHLIGHT_STYLES[assign]:=none}
 : ${ZSH_HIGHLIGHT_STYLES[redirection]:=fg=yellow}
-: ${ZSH_HIGHLIGHT_STYLES[here-document]:=fg=yellow}
-: ${ZSH_HIGHLIGHT_STYLES[here-document-quoted]:=fg=yellow}
-: ${ZSH_HIGHLIGHT_STYLES[here-document-delimiter]:=fg=yellow}
 : ${ZSH_HIGHLIGHT_STYLES[comment]:=fg=black,bold}
 : ${ZSH_HIGHLIGHT_STYLES[named-fd]:=none}
 : ${ZSH_HIGHLIGHT_STYLES[numeric-fd]:=none}
@@ -134,6 +131,10 @@ _zsh_highlight_main_calculate_fallback() {
       double-quoted-argument{-unclosed,}
       dollar-quoted-argument{-unclosed,}
       back-quoted-argument{-unclosed,}
+
+      here-document double-quoted-argument
+      here-document-quoted single-quoted-argument
+      here-document-delimiter redirection
 
       command-substitution{-quoted,,-unquoted,}
       command-substitution-delimiter{-quoted,,-unquoted,}
