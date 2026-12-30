@@ -47,14 +47,21 @@ _zsh_highlight_highlighter_brackets_predicate()
 _zsh_highlight_highlighter_brackets_paint()
 {
   local char style
-  local -i bracket_color_size=${#ZSH_HIGHLIGHT_STYLES[(I)bracket-level-*]} buflen=${#BUFFER} level=0 matchingpos pos
+  local -i bracket_color_size=${#ZSH_HIGHLIGHT_STYLES[(I)bracket-level-*]} buflen=${#BUFFER} escaped=0 level=0 matchingpos pos
   local -A levelpos lastoflevel matching
 
   # Find all brackets and remember which one is matching
   pos=0
   for char in ${(s..)BUFFER} ; do
     (( ++pos ))
+    if (( escaped )); then
+      escaped=0
+      continue
+    fi
     case $char in
+      \\)
+        escaped=1
+        ;;
       ["([{"])
         levelpos[$pos]=$((++level))
         lastoflevel[$level]=$pos
