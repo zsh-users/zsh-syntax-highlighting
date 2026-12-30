@@ -29,6 +29,11 @@
 # -------------------------------------------------------------------------------------------------
 
 
+if [[ -o rcs ]]; then
+  echo >&2 'Bail out! Run this test with zsh -f.'
+  return 2
+fi
+
 setopt NO_UNSET WARN_CREATE_GLOBAL
 
 # Required for add-zle-hook-widget.
