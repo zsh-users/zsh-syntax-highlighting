@@ -132,6 +132,10 @@ _zsh_highlight_main_calculate_fallback() {
       dollar-quoted-argument{-unclosed,}
       back-quoted-argument{-unclosed,}
 
+      here-document double-quoted-argument
+      here-document-quoted single-quoted-argument
+      here-document-delimiter redirection
+
       command-substitution{-quoted,,-unquoted,}
       command-substitution-delimiter{-quoted,,-unquoted,}
 
@@ -493,6 +497,99 @@ _zsh_highlight_main_highlighter__try_expand_parameter()
   }
 }
 
+# Mask here-document bodies before passing the buffer to ${(z)}.  The zsh
+# lexer used by that expansion does not retain here-document state and would
+# otherwise parse body lines as commands.  Keep newlines and character positions
+# unchanged so the normal highlighter can continue to calculate regions.
+#
+# Sets REPLY to the masked buffer and appends here-document regions directly
+# to list_highlights.
+_zsh_highlight_main_highlighter__mask_here_documents()
+{
+  local input=$1 output='' rest=$1 line masked_line token delimiter unquoted_delimiter
+  local quoted style candidate header_buffer=''
+  local -a tokens delimiters strip_tabs styles pending_delimiters pending_strip_tabs pending_styles
+  integer line_start=0 line_length has_newline i
+
+  while [[ -n $rest ]]; do
+    if [[ $rest == *$'\n'* ]]; then
+      line=${rest%%$'\n'*}
+      rest=${rest#*$'\n'}
+      has_newline=1
+    else
+      line=$rest
+      rest=''
+      has_newline=0
+    fi
+    line_length=$#line
+    masked_line=$line
+
+    if (( $#delimiters )); then
+      candidate=$line
+      (( strip_tabs[1] )) && candidate=${candidate##$'\t'#}
+      style=$styles[1]
+
+      if [[ $candidate == $delimiters[1] ]]; then
+        (( line_length )) && _zsh_highlight_main_add_region_highlight \
+          $line_start $(( line_start + line_length )) here-document-delimiter
+        shift delimiters strip_tabs styles
+      else
+        (( line_length )) && _zsh_highlight_main_add_region_highlight \
+          $line_start $(( line_start + line_length )) $style
+      fi
+      masked_line=${(l:line_length:: :)}
+    else
+      header_buffer+=$line
+      (( has_newline )) && header_buffer+=$'\n'
+
+      if [[ $zsyh_user_options[interactivecomments] == on ]]; then
+        tokens=(${(zZ+c+)header_buffer})
+      else
+        tokens=(${(z)header_buffer})
+      fi
+
+      # Here-document bodies start at the next newline token, also after a
+      # trailing '|' or '&&'.  ${(z)} returns that token as ';', but not when the
+      # newline is escaped, quoted or inside an unfinished $(...).  The second
+      # condition is for a real ';' before an escaped newline.
+      if [[ $tokens[-1] == ';' && $header_buffer != *\;([[:blank:]]|\\$'\n')#\\$'\n' ]]; then
+        pending_delimiters=()
+        pending_strip_tabs=()
+        pending_styles=()
+        for (( i = 1; i < $#tokens; ++i )); do
+          token=$tokens[i]
+          if [[ $token == [0-9]#'<<'(|-) ]]; then
+            delimiter=$tokens[i+1]
+            unquoted_delimiter=${(Q)delimiter}
+            [[ $delimiter != $unquoted_delimiter ]]
+            quoted=$?
+            pending_delimiters+=("$unquoted_delimiter")
+            [[ $token == *'<<-' ]] && pending_strip_tabs+=(1) || pending_strip_tabs+=(0)
+            (( quoted == 0 )) && pending_styles+=(here-document-quoted) || pending_styles+=(here-document)
+            (( ++i ))
+          fi
+        done
+        if (( $#pending_delimiters )); then
+          delimiters+=("${(@)pending_delimiters}")
+          strip_tabs+=($pending_strip_tabs)
+          styles+=($pending_styles)
+        fi
+        header_buffer=''
+      fi
+    fi
+
+    output+=$masked_line
+    if (( has_newline )); then
+      output+=$'\n'
+      (( line_start += line_length + 1 ))
+    else
+      (( line_start += line_length ))
+    fi
+  done
+
+  REPLY=$output
+}
+
 # $1 is the offset of $4 from the parent buffer. Added to the returned highlights.
 # $2 is the initial braces_stack (for a closing paren).
 # $3 is 1 if $4 contains the end of $BUFFER, else 0.
@@ -585,6 +682,10 @@ _zsh_highlight_main_highlighter_highlight_list()
   local this_word next_word=':start::start_of_pipeline:'
   integer in_redirection
   # Processing buffer
+  if [[ $buf == *'<<'* ]]; then
+    _zsh_highlight_main_highlighter__mask_here_documents "$buf"
+    buf=$REPLY
+  fi
   local proc_buf="$buf"
   local -a args
   if [[ $zsyh_user_options[interactivecomments] == on ]]; then
