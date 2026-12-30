@@ -165,6 +165,16 @@ _zsh_highlight()
     region_highlight[-1]=()
   }
 
+  # If more input is pending and only the cursor has moved, keep the highlighting as it is.  For example,
+  # some terminals send many arrow keys at once to move the cursor to where the user clicked.
+  #
+  # Don't do that in zle-line-finish, since that has to remove the cursor and path_prefix highlighting.
+  if (( ${KEYS_QUEUED_COUNT:-0} > 0 || ${PENDING:-0} > 0 )) &&
+     [[ $WIDGET != zle-line-finish ]] && ! _zsh_highlight_buffer_modified
+  then
+    return $ret
+  fi
+
   # Reset region_highlight to build it from scratch
   if (( zsh_highlight__memo_feature )); then
     region_highlight=( "${(@)region_highlight:#*memo=zsh-syntax-highlighting*}" )
