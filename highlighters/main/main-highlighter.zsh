@@ -1175,7 +1175,14 @@ _zsh_highlight_main_highlighter_highlight_list()
                   ;;
       esac
     fi
-    _zsh_highlight_main_add_region_highlight $start_pos $end_pos $style
+    # In !!= the event designator is !!. Keep end_pos at the end of
+    # the word so the next word still starts at the correct offset.
+    if [[ $style == history-expansion && $arg[1,2] == "$histchars[1]$histchars[1]" ]] &&
+       _zsh_highlight_main__history_expansion_inhibited "$arg[3]"; then
+      _zsh_highlight_main_add_region_highlight $start_pos $(( start_pos + 2 )) $style
+    else
+      _zsh_highlight_main_add_region_highlight $start_pos $end_pos $style
+    fi
   done
   (( $#in_alias )) && in_alias=() _zsh_highlight_main_add_region_highlight $start_pos $end_pos $alias_style
   (( in_param == 1 )) && in_param=0 _zsh_highlight_main_add_region_highlight $start_pos $end_pos $param_style
@@ -1502,6 +1509,11 @@ _zsh_highlight_main_highlighter_highlight_single_quote()
   REPLY=$i
 }
 
+# These characters inhibit history expansion after a single history character.
+_zsh_highlight_main__history_expansion_inhibited() {
+  [[ $1 == ('='|$'\x28'|$'\x7b'|[[:blank:]]) ]]
+}
+
 # Highlight special chars inside double-quoted strings
 _zsh_highlight_main_highlighter_highlight_double_quote()
 {
@@ -1575,11 +1587,12 @@ _zsh_highlight_main_highlighter_highlight_double_quote()
             fi
             ;;
       ($histchars[1]) # ! - may be a history expansion
-            if [[ $arg[i+1] != ('='|$'\x28'|$'\x7b'|[[:blank:]]) ]]; then
-              style=history-expansion
-            else
+            if [[ $arg[i+1] == "$histchars[1]" ]]; then
+              (( ++i, ++k )) # Consume both characters of !! together.
+            elif _zsh_highlight_main__history_expansion_inhibited "$arg[i+1]"; then
               continue
             fi
+            style=history-expansion
             ;;
       *) continue ;;
 
@@ -1794,11 +1807,12 @@ _zsh_highlight_main_highlighter_highlight_arithmetic()
         fi
         ;;
       ($histchars[1]) # ! - may be a history expansion
-        if [[ $arg[i+1] != ('='|$'\x28'|$'\x7b'|[[:blank:]]) ]]; then
-          style=history-expansion
-        else
+        if [[ $arg[i+1] == "$histchars[1]" ]]; then
+          (( ++i, ++k )) # Consume both characters of !! together.
+        elif _zsh_highlight_main__history_expansion_inhibited "$arg[i+1]"; then
           continue
         fi
+        style=history-expansion
         ;;
       *)
         continue
