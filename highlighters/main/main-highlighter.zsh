@@ -67,6 +67,15 @@
 # Whether the highlighter should be called or not.
 _zsh_highlight_highlighter_main_predicate()
 {
+  # A widget can change directories without editing the buffer or running precmd.
+  if [[ ${_zsh_highlight_main__prior_pwd-} != "$PWD" ]]; then
+    typeset -g _zsh_highlight_main__prior_pwd="$PWD"
+    if (( $+_zsh_highlight_main__command_type_cache )); then
+      _zsh_highlight_main__command_type_cache=()
+    fi
+    return 0
+  fi
+
   # may need to remove path_prefix highlighting when the line ends
   [[ $WIDGET == zle-line-finish ]] || _zsh_highlight_buffer_modified
 }
