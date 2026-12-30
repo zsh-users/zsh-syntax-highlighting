@@ -47,8 +47,13 @@ _zsh_highlight_highlighter_brackets_predicate()
 _zsh_highlight_highlighter_brackets_paint()
 {
   local char style
-  local -i bracket_color_size=${#ZSH_HIGHLIGHT_STYLES[(I)bracket-level-*]} buflen=${#BUFFER} level=0 matchingpos pos
+  local -i bracket_color_size=1 buflen=${#BUFFER} level=0 matchingpos pos
   local -A levelpos lastoflevel matching
+
+  # Only consecutive styles starting at level 1 participate in cycling.
+  while (( $+ZSH_HIGHLIGHT_STYLES[bracket-level-$(( bracket_color_size + 1 ))] )); do
+    (( ++bracket_color_size ))
+  done
 
   # Find all brackets and remember which one is matching
   pos=0
@@ -77,9 +82,12 @@ _zsh_highlight_highlighter_brackets_paint()
   # Now highlight all found brackets
   for pos in ${(k)levelpos}; do
     if (( $+matching[$pos] )); then
-      if (( bracket_color_size )); then
-        _zsh_highlight_add_highlight $((pos - 1)) $pos bracket-level-$(( (levelpos[$pos] - 1) % bracket_color_size + 1 ))
+      style=bracket-level-$levelpos[$pos]
+      if (( ! $+ZSH_HIGHLIGHT_STYLES[$style] )); then
+        style=bracket-level-$(( (levelpos[$pos] - 1) % bracket_color_size + 1 ))
+        (( $+ZSH_HIGHLIGHT_STYLES[$style] )) || continue
       fi
+      _zsh_highlight_add_highlight $((pos - 1)) $pos $style
     else
       _zsh_highlight_add_highlight $((pos - 1)) $pos bracket-error
     fi

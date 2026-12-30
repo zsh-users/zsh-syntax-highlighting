@@ -372,7 +372,8 @@ _zsh_highlight_add_highlight()
   shift 2
   for highlight; do
     if (( $+ZSH_HIGHLIGHT_STYLES[$highlight] )); then
-      region_highlight+=("$start $end $ZSH_HIGHLIGHT_STYLES[$highlight], memo=zsh-syntax-highlighting")
+      # An empty style would make zsh drop the memo, and the entry would never be removed.
+      region_highlight+=("$start $end ${ZSH_HIGHLIGHT_STYLES[$highlight]:-none}, memo=zsh-syntax-highlighting")
       break
     fi
   done
