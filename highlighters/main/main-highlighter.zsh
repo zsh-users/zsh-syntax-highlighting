@@ -537,6 +537,7 @@ _zsh_highlight_main_highlighter_highlight_list()
   #
   # The states are:
   # - :start:      Command word
+  # - :env:        An argument to env that may still be a name=value pair
   # - :start_of_pipeline:      Start of a 'pipeline' as defined in zshmisc(1).
   #                Only valid when :start: is present
   # - :sudo_opt:   A leading-dash option to a precommand, whether it takes an
@@ -582,7 +583,7 @@ _zsh_highlight_main_highlighter_highlight_list()
   # - parameter elision in command position
   # - 'repeat' loops
   #
-  local this_word next_word=':start::start_of_pipeline:'
+  local precommand this_word next_word=':start::start_of_pipeline:'
   integer in_redirection
   # Processing buffer
   local proc_buf="$buf"
@@ -841,6 +842,7 @@ _zsh_highlight_main_highlighter_highlight_list()
           # syntactically valid, ${this_word//:sudo_opt:/} should be
           # non-empty now.)
           this_word=${this_word//:sudo_opt:/}
+          [[ $precommand == env ]] && this_word+=':env:'
         fi
       elif [[ $this_word == *':sudo_arg:'* ]]; then
         next_word+=':sudo_opt:'
@@ -918,6 +920,7 @@ _zsh_highlight_main_highlighter_highlight_list()
     elif ! (( in_redirection)) && [[ $this_word == *':start:'* ]]; then # $arg is the command word
       if (( ${+precommand_options[$arg]} )) && _zsh_highlight_main__is_runnable $arg; then
         style=precommand
+        precommand=$arg
         () {
           set -- "${(@s.:.)precommand_options[$arg]}"
           flags_with_argument=$1
@@ -1046,6 +1049,7 @@ _zsh_highlight_main_highlighter_highlight_list()
                             # Discard  :start_of_pipeline:, if present, as '!' is not valid
                             # after assignments.
                             next_word+=':start:'
+                            [[ $this_word == *':env:'* ]] && next_word+=':env:'
                             if (( i <= $#arg )); then
                               () {
                                 local highlight_glob=false
@@ -1054,6 +1058,13 @@ _zsh_highlight_main_highlighter_highlight_list()
                               }
                             fi
                           fi
+                          continue
+                        elif (( ! in_param )) && [[ $this_word == *':env:'* &&
+                             ${(Q)arg} == [[:alpha:]_][[:alnum:]_]#=* ]]; then
+                          # env sees name=value after quote removal. Highlight the
+                          # whole argument so quotes around the name are paired.
+                          next_word+=':start::env:'
+                          _zsh_highlight_main_highlighter_highlight_argument 1
                           continue
                         elif (( ! in_param )) &&
                              [[ $arg[0,1] = $histchars[0,1] ]] && (( $#arg[0,2] == 2 )); then
