@@ -752,7 +752,10 @@ _zsh_highlight_main_highlighter_highlight_list()
         _zsh_highlight_main_add_region_highlight $start_pos $end_pos redirection
       fi
       continue
-    elif [[ $arg == '{'${~parameter_name_pattern}'}' ]] && _zsh_highlight_main__is_redirection $args[1]; then
+    elif [[ $arg == '{'${~parameter_name_pattern}'}' ]] &&
+         { _zsh_highlight_main__is_redirection $args[1] ||
+           # While typing, '{foo}' at the end of the buffer may be followed by a redirection.
+           { (( has_end && end_pos == len )) && [[ $WIDGET != zle-line-finish ]] } }; then
       # named file descriptor: {foo}>&2
       in_redirection=3
       _zsh_highlight_main_add_region_highlight $start_pos $end_pos named-fd
