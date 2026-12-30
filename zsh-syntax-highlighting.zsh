@@ -579,8 +579,18 @@ if (( $+X_ZSH_HIGHLIGHT_DIRS_BLACKLIST )); then
   unset X_ZSH_HIGHLIGHT_DIRS_BLACKLIST
 fi
 
-# Restore the aliases we unned
-eval "$zsh_highlight__aliases"
+# Restore the aliases that were unaliased above.
+#
+# All aliases are gone at this point, so only a function named 'alias' could
+# get in the way of the 'alias' commands; see issue #972.  Disable it meanwhile.
+# (Don't split $zsh_highlight__aliases into lines: in zsh <= 5.0.8, at least,
+# 'alias -L' prints a newline in an alias's value as it is.)
+if builtin disable -f alias 2>/dev/null; then
+  eval "$zsh_highlight__aliases"
+  builtin enable -f alias
+else
+  eval "$zsh_highlight__aliases"
+fi
 builtin unset zsh_highlight__aliases
 
 # Set $?.
